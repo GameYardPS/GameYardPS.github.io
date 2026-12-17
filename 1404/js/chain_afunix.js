@@ -9777,9 +9777,3621 @@ function makeRpc(worker) {
                                     return sc(SYS.kevent, kq, 0, 0,
                                               queryOut.addr, 2,
                                               zeroTimeout.addr).i32;
-                  
-... 204432 bytes omitted ...
-      eventFlag: { deleted: evf < 0 && handoffEvf < 0,
+                                });
+                            }
+                        } catch (e) {
+                            sample.stage = (e && e.message)
+                                ? e.message : String(e);
+                            sample.error = sample.stage;
+                        } finally {
+                            // A persistent USER trigger releases a worker that
+                            // never saw the measured changelist.  It still uses
+                            // signal number zero and therefore sends no signal.
+                            if (workerTask && !workerComplete && kq >= 0) {
+                                try {
+                                    sc(SYS.kevent, kq, releaseGate.addr, 1,
+                                       0, 0, 0);
+                                } catch (_) {}
+                                workerResult = await waitTask(workerTask, 2300);
+                                workerComplete = workerResult.done
+                                    && workerResult.value === true
+                                    && (p.read4(workerDone.addr) >>> 0) === DONE;
+                                sample.workerDone = workerComplete;
+                            }
+                            const workerSettled = !workerTask || workerComplete;
+                            workerSchedulingRestored = !workerTask
+                                || (workerComplete
+                                    && readI32(workerRestoreRc) === 0
+                                    && readI32(workerRestorePrioRc) === 0
+                                    && readI32(workerRestoreCheckRc) === 0
+                                    && readI32(workerRestorePrioCheckRc) === 0
+                                    && bytesEqual(workerRestoredMask,
+                                                  workerSavedMask, 16)
+                                    && bytesEqual(workerRestoredPrio,
+                                                  workerSavedPrio, 4));
+
+                            if (mainTouched) {
+                                mainJsRestore = setAffinity(mainSavedMask);
+                                mainJsRestorePrio = setPriority(mainSavedPrio);
+                                const ma = getAffinity(mainCheckMask);
+                                const mp = getPriority(mainCheckPrio);
+                                mainRestoredReadback = {
+                                    affinity: ma, priority: mp,
+                                    affinityMatches: ma.rc === 0
+                                        && bytesEqual(mainCheckMask,
+                                                      mainSavedMask, 16),
+                                    priorityMatches: mp.rc === 0
+                                        && bytesEqual(mainCheckPrio,
+                                                      mainSavedPrio, 4)
+                                };
+                            }
+                            const nativeMainRestored = !mainAttempted
+                                || (mainChainReturned
+                                    && (p.read4(mainRestoreDone.addr) >>> 0) === 1
+                                    && readI32(mainRestoreRc) === 0
+                                    && readI32(mainRestorePrioRc) === 0
+                                    && readI32(mainRestoreCheckRc) === 0
+                                    && readI32(mainRestorePrioCheckRc) === 0
+                                    && bytesEqual(mainNativeRestoredMask,
+                                                  mainSavedMask, 16)
+                                    && bytesEqual(mainNativeRestoredPrio,
+                                                  mainSavedPrio, 4));
+                            mainSchedulingRestored = !mainTouched
+                                || (!!mainJsRestore && mainJsRestore.rc === 0
+                                    && !!mainJsRestorePrio
+                                    && mainJsRestorePrio.rc === 0
+                                    && !!mainRestoredReadback
+                                    && mainRestoredReadback.affinityMatches
+                                    && mainRestoredReadback.priorityMatches
+                                    && nativeMainRestored);
+
+                            targetRemoved = !mainAttempted
+                                || (mainChainReturned && readI32(mainRc) === 0);
+                            if (kq >= 0 && !targetRemoved) {
+                                targetFallback = invoke(function () {
+                                    return sc(SYS.kevent, kq,
+                                        targetDelete.addr, 1, 0, 0, 0).i32;
+                                });
+                                targetRemoved = targetFallback.returned
+                                    && (targetFallback.rc === 0
+                                        || (targetFallback.rc === -1
+                                            && targetFallback.errno === ENOENT));
+                            }
+                            if (kq >= 0 && targetRemoved && workerSettled) {
+                                const deleteUser = function (ident) {
+                                    userDelete.u8.fill(0);
+                                    setUserKev(userDelete, 0, ident,
+                                               EV_DELETE, 0, 0, 0);
+                                    return invoke(function () {
+                                        return sc(SYS.kevent, kq,
+                                            userDelete.addr, 1, 0, 0, 0).i32;
+                                    });
+                                };
+                                [GATE_ID, PREDEL_ID, FINAL_ID, FILL_ID]
+                                    .forEach(function (ident) {
+                                        userDeletes.push(deleteUser(ident));
+                                    });
+                                closeResult = invoke(function () {
+                                    return sc(SYS.close, kq).i32;
+                                });
+                                if (closeResult.returned
+                                        && closeResult.rc === 0)
+                                    kq = -1;
+                            }
+                            const usersRemoved = userDeletes.length === 4
+                                && userDeletes.every(function (v) {
+                                    return v.returned && v.rc === 0;
+                                });
+                            cleanupVerified = !kqCreated
+                                || (targetRemoved && workerSettled
+                                    && usersRemoved && kq < 0 && !!closeResult
+                                    && closeResult.returned
+                                    && closeResult.rc === 0);
+                            if (!cleanupVerified) {
+                                sample.cleanupDeferred = true;
+                                sample.powerCycleRequired = true;
+                                result.cleanupDeferred = true;
+                                result.powerCycleRequired = true;
+                                hrtDeferredState = true;
+                                if (kq >= 0) {
+                                    heldKq = kq;
+                                    hrtDeferredKqs.push(kq);
+                                }
+                            }
+                            if (!mainSchedulingRestored
+                                    || !workerSchedulingRestored) {
+                                hrtPinnedPhaseUnknown = true;
+                                sample.powerCycleRequired = true;
+                                result.powerCycleRequired = true;
+                            }
+                        }
+
+                        const gateExact = readI32(workerWaitRc) === 1
+                            && readI32(workerCmpRc) === 0
+                            && userEventMatches(workerGateOut, 0,
+                                                GATE_ID, GATE_UDATA);
+                        let queryExact = false, queryOrder = [];
+                        if (queryResult && queryResult.rc === 2) {
+                            const p0 = userEventMatches(queryOut, 0,
+                                PREDEL_ID, PREDEL_UDATA);
+                            const f0 = userEventMatches(queryOut, 0,
+                                FINAL_ID, FINAL_UDATA);
+                            const p1 = userEventMatches(queryOut, 0x20,
+                                PREDEL_ID, PREDEL_UDATA);
+                            const f1 = userEventMatches(queryOut, 0x20,
+                                FINAL_ID, FINAL_UDATA);
+                            queryExact = (p0 && f1) || (f0 && p1);
+                            queryOrder = p0 && f1 ? ["PREDEL", "FINAL"]
+                                : (f0 && p1 ? ["FINAL", "PREDEL"] : []);
+                        }
+                        const pre = readQword(mainPreTsc);
+                        const post = readQword(mainPostTsc);
+                        const gate = readQword(workerGateTsc);
+                        const sig0 = readQword(workerSig0Tsc);
+                        const poll = readQword(workerPollTsc);
+                        const totalCycles = u64Delta(post, pre);
+                        const tailCycles = u64Delta(post, poll);
+                        const totalNs = totalCycles === null ? null
+                            : totalCycles * 1000000000 / tscFrequency;
+                        const tailNs = tailCycles === null ? null
+                            : tailCycles * 1000000000 / tscFrequency;
+                        const tscOrdered = totalCycles !== null
+                            && tailCycles !== null
+                            && u64Cmp(pre, gate) <= 0
+                            && u64Cmp(gate, sig0) <= 0
+                            && u64Cmp(sig0, poll) <= 0
+                            && u64Cmp(poll, post) <= 0;
+                        const canaryOk =
+                            changes.dv.getUint32(nchanges * 0x20, true)
+                                === CANARY0
+                            && changes.dv.getUint32(nchanges * 0x20 + 4, true)
+                                === CANARY1
+                            && changes.dv.getUint32(nchanges * 0x20 + 8, true)
+                                === ((CANARY0 ^ 0xffffffff) >>> 0)
+                            && changes.dv.getUint32(nchanges * 0x20 + 12, true)
+                                === ((CANARY1 ^ 0xffffffff) >>> 0);
+                        sample.valid = !!setupResult && setupResult.rc === 0
+                            && sample.workerPinned && gateExact
+                            && (p.read4(workerEventOk.addr) >>> 0) === EVENT_OK
+                            && (p.read4(workerAbort.addr) >>> 0) === 0
+                            && readI32(workerSig0Rc) === 0
+                            && readI32(workerPollRc) === 0
+                            && mainChainReturned && readI32(mainRc) === 0
+                            && queryExact && tscOrdered && canaryOk
+                            && workerSchedulingRestored
+                            && mainSchedulingRestored && cleanupVerified;
+                        if (!sample.stage && !sample.valid)
+                            sample.stage = "invariant-mismatch";
+                        sample.mainRc = readI32(mainRc);
+                        sample.worker = { waitRc: readI32(workerWaitRc),
+                            gateCompareRc: readI32(workerCmpRc),
+                            exactGate: gateExact,
+                            signalZeroRc: readI32(workerSig0Rc),
+                            predelZeroPollRc: readI32(workerPollRc),
+                            schedulingRestored: workerSchedulingRestored };
+                        sample.main = { query: queryResult,
+                            queryExact: queryExact, queryOrder: queryOrder,
+                            requestedScheduling: mainRequested,
+                            restoredReadback: mainRestoredReadback,
+                            schedulingRestored: mainSchedulingRestored };
+                        sample.tsc = { pre: pre, workerGate: gate,
+                            workerAfterSignalZero: sig0,
+                            workerAfterPredelPoll: poll, post: post,
+                            ordered: tscOrdered };
+                        sample.timingNs = { total: totalNs, tail: tailNs };
+                        sample.changeBufferCanaryIntact = canaryOk;
+                        sample.cleanupVerified = cleanupVerified;
+                        sample.cleanup = { targetRemoved: targetRemoved,
+                            targetFallback: targetFallback,
+                            userDeletes: userDeletes, close: closeResult,
+                            heldKq: heldKq };
+                        return sample;
+                    };
+
+                    const sweepPoints = [
+                        { point: "LOW", count: count - SWEEP_DELTA },
+                        { point: "CENTER", count: count },
+                        { point: "HIGH", count: count + SWEEP_DELTA }
+                    ];
+                    result.sweepCounts = sweepPoints.map(function (v) {
+                        return { point: v.point, count: v.count };
+                    });
+                    let sequence = 0, fatalCleanup = false;
+                    for (let pair = 0; pair < PAIRS && !fatalCleanup; pair++) {
+                        const pointOrder = pair & 1
+                            ? sweepPoints.slice(0).reverse()
+                            : sweepPoints.slice(0);
+                        for (let pi = 0; pi < pointOrder.length
+                                && !fatalCleanup; pi++) {
+                            const pointSpec = pointOrder[pi];
+                            const modes = (pair + pi) & 1
+                                ? ["NEAR", "FAR"] : ["FAR", "NEAR"];
+                            const pairSamples = {};
+                            for (let m = 0; m < modes.length; m++) {
+                                const sample = await runOne(modes[m],
+                                    sequence++, pair, pointSpec.point,
+                                    pointSpec.count);
+                                result.samples.push(sample);
+                                pairSamples[modes[m].toLowerCase()] = sample;
+                                if (!sample.cleanupVerified
+                                        || !sample.main
+                                        || !sample.main.schedulingRestored
+                                        || !sample.worker
+                                        || !sample.worker.schedulingRestored) {
+                                    fatalCleanup = true;
+                                    break;
+                                }
+                            }
+                            const far = pairSamples.far;
+                            const near = pairSamples.near;
+                            if (far && near) {
+                                const pairValid = far.valid && near.valid
+                                    && Number.isFinite(far.timingNs.total)
+                                    && Number.isFinite(near.timingNs.total)
+                                    && Number.isFinite(far.timingNs.tail)
+                                    && Number.isFinite(near.timingNs.tail);
+                                result.pairs.push({ point: pointSpec.point,
+                                    count: pointSpec.count, pair: pair,
+                                    order: modes, valid: pairValid,
+                                    excessTotalNs: pairValid
+                                        ? near.timingNs.total
+                                            - far.timingNs.total : null,
+                                    excessTailNs: pairValid
+                                        ? near.timingNs.tail
+                                            - far.timingNs.tail : null,
+                                    hit: false });
+                            }
+                        }
+                    }
+
+                    const pointStats = function (point) {
+                        const pairs = result.pairs.filter(function (v) {
+                            return v.point === point;
+                        });
+                        const valid = pairs.filter(function (v) {
+                            return v.valid;
+                        });
+                        const totals = valid.map(function (v) {
+                            return v.excessTotalNs;
+                        });
+                        const tails = valid.map(function (v) {
+                            return v.excessTailNs;
+                        });
+                        const medianTotal = median(totals);
+                        const medianTail = median(tails);
+                        const madTotal = mad(totals);
+                        const madTail = mad(tails);
+                        const thresholdTotal = Number.isFinite(madTotal)
+                            ? Math.max(HIT_MIN_NS, 5 * madTotal) : null;
+                        const thresholdTail = Number.isFinite(madTail)
+                            ? Math.max(HIT_MIN_NS, 5 * madTail) : null;
+                        let hits = 0, positivePairs = 0;
+                        valid.forEach(function (v) {
+                            v.hit = Number.isFinite(thresholdTotal)
+                                && Number.isFinite(thresholdTail)
+                                && v.excessTotalNs > thresholdTotal
+                                && v.excessTailNs > thresholdTail;
+                            if (v.hit) hits++;
+                            if (v.excessTotalNs > 0
+                                    && v.excessTailNs > 0)
+                                positivePairs++;
+                        });
+                        const agreement = Number.isFinite(medianTotal)
+                                && Number.isFinite(medianTail)
+                            ? Math.abs(medianTotal - medianTail) : null;
+                        const medianConsensus = Number.isFinite(medianTotal)
+                                && Number.isFinite(medianTail)
+                            ? (medianTotal + medianTail) / 2 : null;
+                        const differential = !fatalCleanup
+                            && valid.length === PAIRS
+                            && positivePairs >= CENTER_MIN_POSITIVE_PAIRS
+                            && medianConsensus >= MEDIAN_MIN_NS
+                            && medianConsensus <= MEDIAN_MAX_NS
+                            && medianTotal >= CENTER_MAD_MULTIPLIER * madTotal
+                            && medianTail >= CENTER_MAD_MULTIPLIER * madTail
+                            && agreement <= MEDIAN_AGREEMENT_NS;
+                        const edgeControlCompatible = !fatalCleanup
+                            && valid.length === PAIRS
+                            && positivePairs <= CONTROL_MAX_POSITIVE_PAIRS
+                            && Math.abs(medianTail) <= HIT_MIN_NS
+                            && Number.isFinite(medianTotal);
+                        return { count: pairs.length ? pairs[0].count : null,
+                            pairs: pairs.length, validPairs: valid.length,
+                            hits: hits, positivePairs: positivePairs,
+                            medianExcessTotalNs: medianTotal,
+                            medianExcessTailNs: medianTail,
+                            medianConsensusNs: medianConsensus,
+                            madTotalNs: madTotal, madTailNs: madTail,
+                            thresholdTotalNs: thresholdTotal,
+                            thresholdTailNs: thresholdTail,
+                            medianAgreementNs: agreement,
+                            differential: differential,
+                            edgeControlCompatible: edgeControlCompatible };
+                    };
+                    const lowStats = pointStats("LOW");
+                    const centerStats = pointStats("CENTER");
+                    const highStats = pointStats("HIGH");
+                    const sweepComplete = !fatalCleanup
+                        && result.samples.length === PAIRS * 2 * 3
+                        && result.pairs.length === PAIRS * 3;
+                    const centerTotalProminence =
+                        centerStats.medianExcessTotalNs
+                        - Math.max(lowStats.medianExcessTotalNs,
+                                   highStats.medianExcessTotalNs);
+                    const centerTailProminence =
+                        centerStats.medianExcessTailNs
+                        - Math.max(lowStats.medianExcessTailNs,
+                                   highStats.medianExcessTailNs);
+                    const windowEdge = sweepComplete
+                        && centerStats.differential
+                        && lowStats.edgeControlCompatible
+                        && highStats.edgeControlCompatible
+                        && centerTotalProminence
+                            >= CENTER_TOTAL_PROMINENCE_NS
+                        && centerTailProminence
+                            >= CENTER_TAIL_PROMINENCE_NS;
+                    result.summary = { low: lowStats, center: centerStats,
+                        high: highStats, pairsPerPoint: PAIRS,
+                        minimumValidPairs: PAIRS,
+                        minimumThresholdNs: HIT_MIN_NS,
+                        madMultiplier: 5,
+                        centerMinimumPositivePairs:
+                            CENTER_MIN_POSITIVE_PAIRS,
+                        controlMaximumPositivePairs:
+                            CONTROL_MAX_POSITIVE_PAIRS,
+                        centerMadMultiplier: CENTER_MAD_MULTIPLIER,
+                        controlTailMedianAbsLimitNs: HIT_MIN_NS,
+                        acceptedCenterMedianRangeNs: [MEDIAN_MIN_NS,
+                                                     MEDIAN_MAX_NS],
+                        centerMedianAgreementLimitNs:
+                            MEDIAN_AGREEMENT_NS,
+                        centerTotalProminenceNs: centerTotalProminence,
+                        centerTailProminenceNs: centerTailProminence,
+                        requiredCenterTotalProminenceNs:
+                            CENTER_TOTAL_PROMINENCE_NS,
+                        requiredCenterTailProminenceNs:
+                            CENTER_TAIL_PROMINENCE_NS };
+                    result.countSweepPerformed = sweepComplete;
+                    result.kernelTimingInterleavingMeasured =
+                        result.samples.some(function (v) { return v.valid; });
+                    result.waitWindowDifferentialAtCenter =
+                        centerStats.differential;
+                    result.countSweepHump = false;
+                    result.countSweepWindowEdge = windowEdge;
+                    result.flag8WaitEvidence = windowEdge;
+                    result.flag8WaitEvidenceIsIndirect = true;
+                    result.centerCandidateWithoutWindowEdge =
+                        centerStats.differential && !windowEdge;
+                    result.cleanupVerified = !result.cleanupDeferred
+                        && sweepComplete
+                        && result.samples.every(function (v) {
+                            return v.cleanupVerified;
+                        });
+                    result.passed = windowEdge && result.cleanupVerified
+                        && !result.powerCycleRequired;
+                    result.stage = result.passed
+                        ? "indirect-asymmetric-wait-window-edge-evidence"
+                        : (fatalCleanup
+                            ? "cleanup-or-scheduling-unknown"
+                            : (centerStats.differential
+                                ? "center-differential-without-window-edge"
+                                : "no-repeatable-wait-window-differential"));
+                    if (result.passed) {
+                        hrtVerifiedA5WaitWindow = {
+                            proof: PROOF, firmware: key,
+                            layoutVersion: HRT_A5_CENTER_LAYOUT_VERSION,
+                            count: count, coreMain: coreMain,
+                            coreWorker: coreWorker,
+                            deadlineNs: nearDeadline.ns,
+                            pairsPerSweepPoint: PAIRS,
+                            windowEvidenceVersion:
+                                HRT_A5_WAIT_EVIDENCE_VERSION,
+                            countSweepWindowEdge: true,
+                            cleanupVerified: true,
+                            schedulingRestored: true,
+                            readyForA5OneShot: true,
+                            verifiedAtMs: Date.now()
+                        };
+                    }
+                    result.attestation = hrtVerifiedA5WaitWindow;
+                } catch (e) {
+                    result.stage = result.stage || "exception";
+                    result.error = (e && e.message) ? e.message : String(e);
+                } finally {
+                    hrtA5WaitWindowActive = false;
+                    hrtA4TransactionActive = false;
+                }
+                result.heldKqs = hrtDeferredKqs.slice(0);
+                return result;
+            };
+            // A5 has two explicitly distinct entry paths: the normal path
+            // requires fresh C0 window evidence, while the risk path is
+            // deliberately unverified and bypasses only that C0 predicate.
+            // Neither path claims arbitrary kernel R/W.  This diagnostic
+            // uses a feedback-calibrated KNOTE bucket and a second HRT as
+            // attribution witnesses only: either the old callback increments
+            // the old knote after it has become USER2, or it activates the
+            // long-deadline HRT2 after the old h has been reused.
+            const hrtA5PendingSignalWriteProof = async function (
+                    token, count, coreMain, coreWorker) {
+                const PROOF = "HRT-A5-PENDING-SIGNAL-UAF-WITNESS";
+                const ACCEPT = "ONE-A5-PENDING-WRITE";
+                const ACCEPT_UNATTESTED_RISK = "ONE-A5-UNATTESTED-RISK";
+                const EVFILT_HRT = -15, EVFILT_USER = -11;
+                const EV_ADD = 0x0001, EV_DELETE = 0x0002;
+                const EV_DISABLE = 0x0008, EV_ONESHOT = 0x0010;
+                const EV_CLEAR = 0x0020, EV_ERROR = 0x4000;
+                const NOTE_FFCOPY = 0xc0000000;
+                const NOTE_TRIGGER = 0x01000000;
+                const SIGWINCH = 28, SIGWINCH_MASK = 0x08000000;
+                const EINTR = 4;
+                const CURRENT_TID = new int64(0xffffffff, 0xffffffff);
+                const AF_INET6_A5 = 28, SOCK_DGRAM_A5 = 2;
+                const IPPROTO_IPV6_A5 = 41, IPV6_RTHDR_A5 = 51;
+                const IPV6_2292PKTOPTIONS_A5 = 25;
+                const IPV6_TCLASS_A5 = 61;
+                // A direct IPV6_RTHDR set first allocates an equally-sized
+                // M_TEMP copyin buffer on this kernel.  That transient object
+                // wins malloc-128 LIFO reclamation, is copied to the socket,
+                // and is then freed; a late hrt_done write is consequently
+                // invisible in socket readback.  The 2292PKTOPTIONS path uses
+                // an mbuf for copyin and its first common malloc-128 object is
+                // the persistent RTHDR stored in ip6_pktopts.
+                const PHASE_CAPACITY = 128, PHASE_SOCKETS = 256;
+                const TOTAL_SOCKETS = PHASE_SOCKETS;
+                const PHASE_SET_CALLS = 256 + 128 + 127;
+                const PHASE_CLEAR_CALLS = 256 + 127;
+                const PHASE_CALLS = PHASE_SET_CALLS + PHASE_CLEAR_CALLS;
+                const RTHDR_LEN = 72;
+                const CMSG_HDR_LEN = 16;
+                const RTHDR_CMSG_LEN = CMSG_HDR_LEN + RTHDR_LEN;
+                const HRT2_DEADLINE_SECONDS = 30;
+                // Keep the witness query well below the legitimate HRT2
+                // deadline, but long enough to distinguish a short taskq
+                // delay from an immediate negative observation.
+                const A5_WITNESS_OBSERVE_MS = 2000;
+                const KNOTE_CAPACITY = 128, KNOTE_BOUNDARIES = 3;
+                const KNOTE_TAIL = 125, KNOTE_PROBE_MAX = 768;
+                const RC_SENTINEL = 0x7f7f7f7f;
+                const READY = 0x41355244, DONE = 0x4135444e;
+                const ABORT = 0x41354142, EVENT_OK = 0x41354556;
+                const MAIN_SUCCESS = 0x53554343, MAIN_ABORT = 0x41425254;
+                const MAIN_ENTERED = 0x4d41494e;
+                const MAIN_RETURNED = 0x5245544e;
+                const CANARY0 = 0xa5a5f17e, CANARY1 = 0x39d2a5a5;
+                const WORKER_RTP = 0x101;
+                count = count === undefined ? 832 : (count | 0);
+                coreMain = coreMain === undefined ? 6 : (coreMain | 0);
+                coreWorker = coreWorker === undefined ? 7 : (coreWorker | 0);
+                const nearDeadline = hrtA5NearDeadline;
+                const strictTokenMatched = token === ACCEPT;
+                const explicitRiskOverride =
+                    token === ACCEPT_UNATTESTED_RISK;
+
+                const result = {
+                    proof: PROOF, firmware: key, passed: false,
+                    stage: null, error: null, riskFired: false,
+                    oneShot: true,
+                    acceptanceTokenMatched:
+                        strictTokenMatched || explicitRiskOverride,
+                    strictAcceptanceTokenMatched: strictTokenMatched,
+                    explicitRiskTokenMatched: explicitRiskOverride,
+                    strictC0Passed: false,
+                    explicitRiskOverride: explicitRiskOverride,
+                    transactionExact: false,
+                    queryTransportHealthy: false,
+                    telemetryVersion: "main-dispatch-lifecycle-v1",
+                    gateMetadata: null, evidenceMetadata: null,
+                    count: count, coreMain: coreMain,
+                    coreWorker: coreWorker,
+                    nearDeadlineNs: nearDeadline.ns,
+                    layoutVersion: HRT_A5_CENTER_LAYOUT_VERSION,
+                    c0AttestsPrefixOnly: true,
+                    suffixLayoutVersion:
+                        "delete-user1-user2-hrt2-oneshot-final-v2",
+                    destructiveWorkAttempted: false,
+                    uafAttempted: false, reclaimAttempted: false,
+                    kernelWriteAttempted: false,
+                    arbitraryReadWriteProven: false,
+                    claim: "no arbitrary R/W claim; witness attribution only",
+                    signal: "SIGWINCH", caughtHandlerInstalled: false,
+                    signalDeliveryDirectlyObserved: false,
+                    signalUnblocked: false, saRestart: false,
+                    socketsRequested: TOTAL_SOCKETS,
+                    phaseSocketsRequested: PHASE_SOCKETS,
+                    allocatorStrategy:
+                        "same-core malloc-128 LIFO from old HRT h into HRT2 h",
+                    allocatorTargetHandoff:
+                        "conditional LIFO: HRT2 h is the first common malloc-128 allocation after old h free",
+                    sprayProtocolPreflight: null,
+                    allocatorReclaimDeterministic: false,
+                    allocatorPhaseCapacity: PHASE_CAPACITY,
+                    allocatorPhaseWord:
+                        "A256/F256/A128/F127/A127; memcmp-894-zero; direct-dispatch",
+                    knoteStrategy:
+                        "third exact 128/128 refill cadence + tail125 + stock close",
+                    knoteNoInterferenceAssumption:
+                        "empirically gated by exact cadence; not exclusive cache ownership proof",
+                    cleanupVerified: false, cleanupDeferred: false,
+                    powerCycleRequired: false, handlerHeld: false,
+                    heldKqs: [], heldFds: []
+                };
+                const reject = function (stage, detail) {
+                    result.stage = stage;
+                    if (detail !== undefined) result.error = detail;
+                    return result;
+                };
+                if (!strictTokenMatched && !explicitRiskOverride)
+                    return reject("acceptance-token-required");
+                if (key !== "13.00" && key !== "14.00")
+                    return reject("fw13.00-or-fw14.00-only");
+                if (count !== 832 || coreMain !== 6)
+                    return reject("fixed-knote-layout-required", {
+                        count: 832, coreMain: 6 });
+                if (hrtA5PendingSignalWriteAttempted)
+                    return reject("already-attempted-one-shot");
+                if (hrtA5WaitWindowActive || hrtA4TransactionActive
+                        || hrtPinnedPhaseActive)
+                    return reject("timing-transaction-active");
+                if (hrtPinnedPhaseUnknown)
+                    return reject("prior-worker-task-unknown");
+                if (hrtDeferredState || hrtDeferredKqs.length
+                        || hrtDeferredFds.length)
+                    return reject("deferred-kernel-state-present", {
+                        kqs: hrtDeferredKqs.slice(0),
+                        fds: hrtDeferredFds.slice(0) });
+                if (!workerWired || typeof rpc !== "function")
+                    return reject("worker");
+                if (!G.POP_R8_RET || !G.POP_R9_RET)
+                    return reject("six-argument-gadgets");
+                const gate = hrtVerifiedA5WaitWindow;
+                const gateAgeMs = gate ? Date.now() - gate.verifiedAtMs : null;
+                const strictC0Passed = !!gate
+                    && gate.firmware === key
+                    && gate.layoutVersion
+                        === HRT_A5_CENTER_LAYOUT_VERSION
+                    && gate.count === count
+                    && gate.coreMain === coreMain
+                    && gate.coreWorker === coreWorker
+                    && gate.deadlineNs === nearDeadline.ns
+                    && gate.windowEvidenceVersion
+                        === HRT_A5_WAIT_EVIDENCE_VERSION
+                    && gate.countSweepWindowEdge === true
+                    && gate.cleanupVerified === true
+                    && gate.schedulingRestored === true
+                    && gate.readyForA5OneShot === true
+                    && gateAgeMs >= 0
+                    && gateAgeMs <= HRT_A5_WAIT_GATE_TTL_MS;
+                result.strictC0Passed = strictC0Passed;
+                result.gateMetadata = {
+                    selectedPath: explicitRiskOverride
+                        ? "explicit-unattested-risk" : "strict-c0",
+                    strictPredicatePassed: strictC0Passed,
+                    freshC0PredicateBypassed: explicitRiskOverride,
+                    gateAgeRecheckBypassed: false,
+                    candidatePresent: !!gate,
+                    candidateAgeMs: gateAgeMs,
+                    ttlMs: HRT_A5_WAIT_GATE_TTL_MS,
+                    requiredLayoutVersion:
+                        HRT_A5_CENTER_LAYOUT_VERSION,
+                    requiredWindowEvidenceVersion:
+                        HRT_A5_WAIT_EVIDENCE_VERSION,
+                    requiredCount: count,
+                    requiredCoreMain: coreMain,
+                    requiredCoreWorker: coreWorker,
+                    requiredDeadlineNs: nearDeadline.ns
+                };
+                const strictEvidenceUsed = strictTokenMatched
+                    && strictC0Passed;
+                result.evidenceMetadata = {
+                    used: strictEvidenceUsed,
+                    status: strictEvidenceUsed
+                        ? "fresh-c0-asymmetric-window-edge"
+                        : (explicitRiskOverride
+                            ? "not-used-explicit-risk"
+                            : "missing-or-invalid-fresh-c0"),
+                    proof: strictEvidenceUsed ? gate.proof : null,
+                    layoutVersion: strictEvidenceUsed
+                        ? gate.layoutVersion : null,
+                    windowEvidenceVersion: strictEvidenceUsed
+                        ? gate.windowEvidenceVersion : null,
+                    countSweepWindowEdge: strictEvidenceUsed
+                        ? gate.countSweepWindowEdge : false,
+                    cleanupVerified: strictEvidenceUsed
+                        ? gate.cleanupVerified : false,
+                    schedulingRestored: strictEvidenceUsed
+                        ? gate.schedulingRestored : false
+                };
+                if (!strictC0Passed && !explicitRiskOverride)
+                    return reject("fresh-c0-attestation-required", {
+                        requested: { count: count, coreMain: coreMain,
+                            coreWorker: coreWorker,
+                            layoutVersion: HRT_A5_CENTER_LAYOUT_VERSION,
+                            windowEvidenceVersion:
+                                HRT_A5_WAIT_EVIDENCE_VERSION,
+                            ttlMs: HRT_A5_WAIT_GATE_TTL_MS },
+                        verified: gate, ageMs: gateAgeMs });
+                // Only the strict path consumes C0.  Its evidence remains
+                // single-use even if a later pre-fire gate rejects.  The
+                // explicit path neither requires nor represents C0 evidence.
+                if (strictTokenMatched)
+                    hrtVerifiedA5WaitWindow = null;
+
+                const requiredStubs = [SYS.kqueue, SYS.kevent, SYS.close,
+                    SYS.thr_self, SYS.thr_kill, SYS.sigaction,
+                    SYS.sigprocmask, SYS.socket, SYS.setsockopt,
+                    SYS.getsockopt, SYS.nanosleep, SYS.cpuset_getaffinity,
+                    SYS.cpuset_setaffinity, SYS.rtprio_thread];
+                for (let i = 0; i < requiredStubs.length; i++)
+                    if (!stubAddr.has(requiredStubs[i]))
+                        return reject("syscall-stub", requiredStubs[i]);
+                const memcmpTarget = hrtVerifiedMemcmpTarget();
+                if (!memcmpTarget) return reject("memcmp-signature");
+
+                const T = {
+                    popRax: g(off.wk_POP_RAX_RET),
+                    popRcx: g(off.wk_POP_RCX_RET),
+                    popRdx: g(off.wk_POP_RDX_RET),
+                    popRdi: g(off.wk_POP_RDI_RET),
+                    popRsi: g(off.wk_POP_RSI_RET),
+                    popRsp: g(0x6f017),
+                    store: g(off.wk_MOV_QWORD_PTR_RDI_RAX_RET),
+                    leave: g(off.wk_LEAVE_RET),
+                    add: g(0x80f67), cmove: g(0x91fae),
+                    pushRax: g(0x58dd3), cpuid: g(0x4af150),
+                    // 14.00 moved this exact 12-byte RDTSC leaf.  A runtime
+                    // byte gate below still fail-closes before any HRT work.
+                    rdtsc: libkernelBase.add32(
+                        fwk === "14.00" ? 0x24f70 : 0x5190),
+                    ret: g(off.wk_POP_RAX_RET).add32(1)
+                };
+                const bytesAt = function (addr, expected) {
+                    try {
+                        for (let i = 0; i < expected.length; i++)
+                            if ((p.read1(addr.add32(i)) & 0xff)
+                                    !== expected[i]) return false;
+                        return true;
+                    } catch (_) { return false; }
+                };
+                const stubBytes = function (num) {
+                    return [0x48,0xc7,0xc0,num & 0xff,(num >>> 8) & 0xff,
+                        (num >>> 16) & 0xff,(num >>> 24) & 0xff,
+                        0x49,0x89,0xca,0x0f,0x05,0x72,0x01,0xc3];
+                };
+                const gadgetGates = [
+                    [T.popRax,[0x58,0xc3]], [T.popRcx,[0x59,0xc3]],
+                    [T.popRdx,[0x5a,0xc3]], [T.popRdi,[0x5f,0xc3]],
+                    [T.popRsi,[0x5e,0xc3]], [T.popRsp,[0x5c,0xc3]],
+                    [G.POP_R8_RET,[0x47,0x58,0xc3]],
+                    [G.POP_R9_RET,[0x47,0x59,0xc3]],
+                    [T.store,[0x48,0x89,0x07,0xc3]],
+                    [T.leave,[0xc9,0xc3]], [T.add,[0x48,0x01,0xc8,0xc3]],
+                    [T.cmove,[0x48,0x0f,0x44,0xc1,0xc3]],
+                    [T.pushRax,[0x50,0xc3]], [T.ret,[0xc3]],
+                    [T.cpuid,[0x53,0x89,0xf1,0x89,0xf8,0x0f,0xa2,0x89,
+                        0xc9,0x48,0xc1,0xe2,0x20,0x48,0xc1,0xe3,0x20,
+                        0x89,0xc0,0x48,0x09,0xca,0x48,0x09,0xd8,0x5b,0xc3]],
+                    [T.rdtsc,[0x0f,0x31,0x89,0xc0,0x48,0xc1,0xe2,0x20,
+                        0x48,0x09,0xd0,0xc3]]
+                ];
+                for (let i = 0; i < gadgetGates.length; i++)
+                    if (!bytesAt(gadgetGates[i][0], gadgetGates[i][1]))
+                        return reject("runtime-gadget-byte-gate", i);
+                for (let i = 0; i < requiredStubs.length; i++)
+                    if (!bytesAt(stubAddr.get(requiredStubs[i]),
+                                 stubBytes(requiredStubs[i])))
+                        return reject("runtime-stub-byte-gate",
+                                      requiredStubs[i]);
+
+                const errorFn = libkernelBase.add32(off.k__error);
+                const getErrno = function () {
+                    const ep = callAddr(errorFn);
+                    return p.read4(new int64(ep.lo, ep.hi)) | 0;
+                };
+                const invoke = function (fn) {
+                    try {
+                        const rc = fn() | 0;
+                        return { returned: true, rc: rc,
+                            errno: rc === -1 ? getErrno() : 0 };
+                    } catch (e) {
+                        return { returned: false, rc: -999, errno: -999,
+                            error: (e && e.message) ? e.message : String(e) };
+                    }
+                };
+                const readI32 = function (a) {
+                    try { return a.dv.getInt32(0, true); }
+                    catch (_) { return -999; }
+                };
+                const bytesEqual = function (a, b, n) {
+                    try {
+                        for (let i = 0; i < n; i++)
+                            if (a.u8[i] !== b.u8[i]) return false;
+                        return true;
+                    } catch (_) { return false; }
+                };
+                const bytesHex = function (a, n) {
+                    try {
+                        let s = "";
+                        for (let i = 0; i < n; i++)
+                            s += (a.u8[i] < 16 ? "0" : "")
+                                + a.u8[i].toString(16);
+                        return s;
+                    } catch (_) { return "<unreadable>"; }
+                };
+                const readQword = function (a) {
+                    return { lo: a.dv.getUint32(0, true) >>> 0,
+                             hi: a.dv.getUint32(4, true) >>> 0 };
+                };
+                const u64Cmp = function (a, b) {
+                    if ((a.hi >>> 0) !== (b.hi >>> 0))
+                        return (a.hi >>> 0) < (b.hi >>> 0) ? -1 : 1;
+                    if ((a.lo >>> 0) === (b.lo >>> 0)) return 0;
+                    return (a.lo >>> 0) < (b.lo >>> 0) ? -1 : 1;
+                };
+                const waitTask = async function (task, ms) {
+                    let done = false, value = null;
+                    if (!task) return { done: true, value: null };
+                    await Promise.race([
+                        Promise.resolve(task).then(function (v) {
+                            done = true; value = v;
+                        }, function (e) {
+                            done = true; value = { error: String(e) };
+                        }),
+                        new Promise(function (resolve) {
+                            setTimeout(resolve, ms);
+                        })
+                    ]);
+                    return { done: done, value: value };
+                };
+                const triggerPrepared = function (ctx) {
+                    cellCorrupted = true;
+                    try {
+                        p.write8(mainPivotAddr, ctx.S);
+                        Math.expm1(mainPivotObj);
+                    } finally {
+                        p.write8(mainPivotAddr, mainSavedCell);
+                        cellCorrupted = false;
+                    }
+                };
+                const ctxStart = function (c) {
+                    return p.read8(c.P.add32(off.pivot_view_sp));
+                };
+                const branchSuffix = function (delta, yesStart, noStart) {
+                    return [T.popRcx, delta, T.add,
+                        T.popRax, T.popRdx, T.popRcx, T.popRsp,
+                        T.cmove, T.pushRax, yesStart, T.popRsp, noStart];
+                };
+                const appendTsc = function (b, dst) {
+                    return b.args([0, 0]).call(T.cpuid)
+                        .rawRepeat(T.ret, 1).call(T.rdtsc)
+                        .saveRax(dst.addr);
+                };
+                const setUserKev = function (b, at, ident, flags, fflags,
+                                             data, udata) {
+                    put(b.dv, at, ident);
+                    b.dv.setInt16(at + 8, EVFILT_USER, true);
+                    b.dv.setUint16(at + 10, flags >>> 0, true);
+                    b.dv.setUint32(at + 12, fflags >>> 0, true);
+                    put(b.dv, at + 16, data || 0);
+                    put(b.dv, at + 24, udata || 0);
+                };
+                const setHrtKev = function (b, at, ident, flags, data,
+                                           udata) {
+                    put(b.dv, at, ident);
+                    b.dv.setInt16(at + 8, EVFILT_HRT, true);
+                    b.dv.setUint16(at + 10, flags >>> 0, true);
+                    b.dv.setUint32(at + 12, 0, true);
+                    if (data) put(b.dv, at + 16, data);
+                    put(b.dv, at + 24, udata || 0);
+                };
+                const userEventMatches = function (b, at, ident, udata) {
+                    try {
+                        return (b.dv.getUint32(at, true) >>> 0)
+                                === (ident >>> 0)
+                            && b.dv.getUint32(at + 4, true) === 0
+                            && b.dv.getInt16(at + 8, true) === EVFILT_USER
+                            && !(b.dv.getUint16(at + 10, true) & EV_ERROR)
+                            && (b.dv.getUint32(at + 24, true) >>> 0)
+                                === (udata >>> 0)
+                            && b.dv.getUint32(at + 28, true) === 0;
+                    } catch (_) { return false; }
+                };
+
+                const hrtEventMatches = function (b, at, ident, udata) {
+                    try {
+                        return (b.dv.getUint32(at, true) >>> 0)
+                                === (ident >>> 0)
+                            && b.dv.getUint32(at + 4, true) === 0
+                            && b.dv.getInt16(at + 8, true) === EVFILT_HRT
+                            && !(b.dv.getUint16(at + 10, true) & EV_ERROR)
+                            && (b.dv.getUint32(at + 24, true) >>> 0)
+                                === (udata >>> 0)
+                            && b.dv.getUint32(at + 28, true) === 0;
+                    } catch (_) { return false; }
+                };
+                const eventDataIsOne = function (b, at) {
+                    try {
+                        return b.dv.getUint32(at + 16, true) === 1
+                            && b.dv.getUint32(at + 20, true) === 0;
+                    } catch (_) { return false; }
+                };
+                const qwordDelta = function (after, before) {
+                    let lo = (after.lo - before.lo) >>> 0;
+                    const borrow = (after.lo >>> 0) < (before.lo >>> 0)
+                        ? 1 : 0;
+                    const hi = (after.hi - before.hi - borrow) >>> 0;
+                    if (hi > 0x1fffff) return null;
+                    return hi * 4294967296 + lo;
+                };
+                const median = function (values) {
+                    if (!values.length) return null;
+                    const a = values.slice(0).sort(function (x, y) {
+                        return x - y;
+                    });
+                    const m = a.length >> 1;
+                    return a.length & 1 ? a[m]
+                        : (a[m - 1] + a[m]) / 2;
+                };
+                const percentile = function (values, fraction) {
+                    if (!values.length) return null;
+                    const a = values.slice(0).sort(function (x, y) {
+                        return x - y;
+                    });
+                    return a[Math.max(0, Math.min(a.length - 1,
+                        Math.floor((a.length - 1) * fraction)))];
+                };
+
+                const mainSavedMask = alloc(0x10), mainSavedPrio = alloc(8);
+                const mainOneMask = alloc(0x10), mainWorkPrio = alloc(8);
+                const mainCheckMask = alloc(0x10), mainCheckPrio = alloc(8);
+                const mainNativeMask = alloc(0x10), mainNativePrio = alloc(8);
+                const workerSavedMask = alloc(0x10), workerSavedPrio = alloc(8);
+                const workerOneMask = alloc(0x10), workerWorkPrio = alloc(8);
+                const workerCheckMask = alloc(0x10), workerCheckPrio = alloc(8);
+                const workerRestoredMask = alloc(0x10);
+                const workerRestoredPrio = alloc(8);
+                const workerReadMaskRc = alloc(8), workerReadPrioRc = alloc(8);
+                const workerReadDone = alloc(8), tid = alloc(8);
+                const sa = alloc(0x20), oldSa = alloc(0x20);
+                const verifySa = alloc(0x20), maskBefore = alloc(0x10);
+                const maskInstalled = alloc(0x10), maskAfter = alloc(0x10);
+                const setup = alloc(0x80);
+                const nchanges = count + 8;
+                const changes = alloc(nchanges * 0x20 + 0x10);
+                const bt = alloc(0x10), bt2 = alloc(0x10);
+                const queryOut = alloc(8 * 0x20);
+                const zeroTimeout = alloc(0x10), workerTimeout = alloc(0x10);
+                const drainReq = alloc(0x10), drainRem = alloc(0x10);
+                const workerGateOut = alloc(0x20);
+                const workerGateExpected = alloc(0x20);
+                const workerPostOut = alloc(0x20);
+                const rthdr = alloc(RTHDR_LEN);
+                const rthdrCmsg = alloc(RTHDR_CMSG_LEN);
+                const readback = alloc(RTHDR_LEN);
+                const readbackLen = alloc(8);
+                const tclass = alloc(8);
+                const phaseRc = alloc(PHASE_CALLS * 8);
+                const phaseZero = alloc(PHASE_CALLS * 8);
+                const phaseCmpRc = alloc(8);
+                const phasePassed = alloc(8), riskReached = alloc(8);
+                const workerReady = alloc(8), workerPinDone = alloc(8);
+                const workerDone = alloc(8), workerAbort = alloc(8);
+                const workerEventOk = alloc(8);
+                const workerWaitRc = alloc(8), workerCmpRc = alloc(8);
+                const workerKillRc = alloc(8), workerPollRc = alloc(8);
+                const workerPreKillTsc = alloc(8);
+                const workerPostKillTsc = alloc(8);
+                const workerPostPollTsc = alloc(8);
+                const mainPreTsc = alloc(8);
+                const mainDispatchEnterTsc = alloc(8);
+                const mainCriticalReturnTsc = alloc(8);
+                const mainReturnTsc = alloc(8);
+                const mainRc = alloc(8), mainPath = alloc(8);
+                const mainRestoreDone = alloc(8);
+                const mainEnteredMarker = alloc(8);
+                const mainReturnedMarker = alloc(8);
+                const mainReturnedZero = alloc(8);
+                const workerSawNotReturnedPreKillRc = alloc(8);
+                const workerSawNotReturnedPostKillRc = alloc(8);
+                const knoteProbeChange = alloc(0x30);
+                const knoteProbeBefore = alloc(8);
+                const knoteProbeAfter = alloc(8);
+                const knoteProbeRc = alloc(8);
+                const stockChange = alloc(0x20);
+                const knoteTailChanges = alloc(KNOTE_TAIL * 0x20 + 0x10);
+                const knoteTailStatus = alloc((KNOTE_TAIL + 1) * 8 + 0x10);
+                const knoteTailZero = alloc((KNOTE_TAIL + 1) * 8);
+                const knoteTailCmpRc = alloc(8);
+                const knoteTailEntered = alloc(8);
+                const stockCloseMarker = alloc(8);
+                const workerPinRc = alloc(8), workerPrioRc = alloc(8);
+                const workerPinCheckRc = alloc(8);
+                const workerPrioCheckRc = alloc(8);
+                const workerRestoreRc = alloc(8);
+                const workerRestorePrioRc = alloc(8);
+                const workerRestoreCheckRc = alloc(8);
+                const workerRestorePrioCheckRc = alloc(8);
+                const mainRestoreRc = alloc(8), mainRestorePrioRc = alloc(8);
+                const mainRestoreCheckRc = alloc(8);
+                const mainRestorePrioCheckRc = alloc(8);
+                const all = [mainSavedMask, mainSavedPrio, mainOneMask,
+                    mainWorkPrio, mainCheckMask, mainCheckPrio,
+                    mainNativeMask, mainNativePrio, workerSavedMask,
+                    workerSavedPrio, workerOneMask, workerWorkPrio,
+                    workerCheckMask, workerCheckPrio, workerRestoredMask,
+                    workerRestoredPrio, workerReadMaskRc, workerReadPrioRc,
+                    workerReadDone, tid, sa, oldSa, verifySa, maskBefore,
+                    maskInstalled, maskAfter, setup, changes, bt, bt2,
+                    queryOut,
+                    zeroTimeout, workerTimeout, drainReq, drainRem,
+                    workerGateOut,
+                    workerGateExpected, workerPostOut, rthdr, rthdrCmsg,
+                    readback, tclass, phaseRc, phaseZero, phaseCmpRc,
+                    phasePassed, riskReached,
+                    readbackLen, workerReady, workerPinDone, workerDone,
+                    workerAbort, workerEventOk, workerWaitRc, workerCmpRc,
+                    workerKillRc, workerPollRc, workerPreKillTsc,
+                    workerPostKillTsc, workerPostPollTsc, mainPreTsc,
+                    mainDispatchEnterTsc,
+                    mainCriticalReturnTsc, mainReturnTsc,
+                    mainRc, mainPath, mainRestoreDone, mainEnteredMarker,
+                    mainReturnedMarker, mainReturnedZero,
+                    workerSawNotReturnedPreKillRc,
+                    workerSawNotReturnedPostKillRc,
+                    knoteProbeChange, knoteProbeBefore, knoteProbeAfter,
+                    knoteProbeRc, stockChange, knoteTailChanges,
+                    knoteTailStatus, knoteTailZero, knoteTailCmpRc,
+                    knoteTailEntered, stockCloseMarker,
+                    workerPinRc, workerPrioRc, workerPinCheckRc,
+                    workerPrioCheckRc, workerRestoreRc,
+                    workerRestorePrioRc, workerRestoreCheckRc,
+                    workerRestorePrioCheckRc, mainRestoreRc,
+                    mainRestorePrioRc, mainRestoreCheckRc,
+                    mainRestorePrioCheckRc];
+                for (let i = 0; i < all.length; i++) all[i].u8.fill(0);
+                [workerReadMaskRc, workerReadPrioRc, workerWaitRc,
+                 workerCmpRc, workerKillRc, workerPollRc, mainRc,
+                 workerPinRc, workerPrioRc, workerPinCheckRc,
+                 workerPrioCheckRc, workerRestoreRc,
+                 workerRestorePrioRc, workerRestoreCheckRc,
+                 workerRestorePrioCheckRc, mainRestoreRc,
+                 mainRestorePrioRc, mainRestoreCheckRc,
+                 mainRestorePrioCheckRc, phaseCmpRc, knoteProbeRc,
+                 knoteTailCmpRc, workerSawNotReturnedPreKillRc,
+                 workerSawNotReturnedPostKillRc]
+                    .forEach(function (a) {
+                        a.dv.setUint32(0, RC_SENTINEL, true);
+                    });
+                for (let i = 0; i < PHASE_CALLS; i++)
+                    phaseRc.dv.setUint32(i * 8, RC_SENTINEL, true);
+                for (let i = 0; i <= KNOTE_TAIL; i++)
+                    knoteTailStatus.dv.setUint32(i * 8,
+                        RC_SENTINEL, true);
+                knoteTailChanges.dv.setUint32(KNOTE_TAIL * 0x20,
+                    CANARY0, true);
+                knoteTailChanges.dv.setUint32(KNOTE_TAIL * 0x20 + 4,
+                    CANARY1, true);
+                knoteTailChanges.dv.setUint32(KNOTE_TAIL * 0x20 + 8,
+                    (CANARY0 ^ 0xffffffff) >>> 0, true);
+                knoteTailChanges.dv.setUint32(KNOTE_TAIL * 0x20 + 12,
+                    (CANARY1 ^ 0xffffffff) >>> 0, true);
+                knoteTailStatus.dv.setUint32((KNOTE_TAIL + 1) * 8,
+                    CANARY0, true);
+                knoteTailStatus.dv.setUint32((KNOTE_TAIL + 1) * 8 + 4,
+                    CANARY1, true);
+                knoteTailStatus.dv.setUint32((KNOTE_TAIL + 1) * 8 + 8,
+                    (CANARY0 ^ 0xffffffff) >>> 0, true);
+                knoteTailStatus.dv.setUint32((KNOTE_TAIL + 1) * 8 + 12,
+                    (CANARY1 ^ 0xffffffff) >>> 0, true);
+                knoteProbeChange.dv.setUint32(0x20, CANARY0, true);
+                knoteProbeChange.dv.setUint32(0x24, CANARY1, true);
+                knoteProbeChange.dv.setUint32(0x28,
+                    (CANARY0 ^ CANARY1) >>> 0, true);
+                put(sa.dv, 0, T.ret);
+                sa.dv.setUint32(8, 0, true); // caught, no SA_RESTART
+                workerTimeout.dv.setUint32(0, 2, true);
+                drainReq.dv.setUint32(8, 2000000, true);
+                bt.dv.setUint32(8, nearDeadline.lo, true);
+                bt.dv.setUint32(12, nearDeadline.hi, true);
+                // Selected by exact table; count/layout remain unchanged.
+                bt2.dv.setUint32(0, HRT2_DEADLINE_SECONDS, true);
+                rthdr.dv.setUint8(1, 8);
+                rthdr.dv.setUint8(2, 0);
+                rthdr.dv.setUint8(3, 4);
+                for (let o = 8; o + 4 <= RTHDR_LEN; o += 4)
+                    rthdr.dv.setUint32(o, 0x51525354, true);
+                tclass.dv.setInt32(0, 0, true);
+                // PS4 FreeBSD cmsghdr: uint32 len, int32 level, int32 type,
+                // followed by four bytes of alignment padding.  IDA's parser
+                // reads the three fields at +0/+4/+8 and CMSG_DATA at +0x10.
+                // 16 + 72 is already 8-byte aligned, so CMSG_SPACE == 88.
+                rthdrCmsg.dv.setUint32(0, RTHDR_CMSG_LEN, true);
+                rthdrCmsg.dv.setInt32(4, IPPROTO_IPV6_A5, true);
+                rthdrCmsg.dv.setInt32(8, IPV6_RTHDR_A5, true);
+                rthdrCmsg.dv.setUint32(12, 0, true);
+                rthdrCmsg.u8.set(rthdr.u8, CMSG_HDR_LEN);
+
+                const HRT_ID = 0x41355001, GATE_ID = 0x41355002;
+                const PREDEL_ID = 0x41355003, FINAL_ID = 0x41355004;
+                const FILL_ID = 0x41355005;
+                const HRT2_ID = 0x41355006, USER1_ID = 0x41355007;
+                const USER2_ID = 0x41355008;
+                const GATE_UDATA = 0x4135a501;
+                const PREDEL_UDATA = 0x4135a502;
+                const FINAL_UDATA = 0x4135a503;
+                const HRT2_UDATA = 0x4135a504;
+                const USER1_UDATA = 0x4135a505;
+                const USER2_UDATA = 0x4135a506;
+                const STOCK_ID = 0x4b53544b;
+                const STOCK_UDATA = 0x4b53a501;
+                const KNOTE_PROBE_BASE = 0x4b500000;
+                const KNOTE_TAIL_BASE = 0x4b540000;
+                setUserKev(setup, 0x00, GATE_ID,
+                    EV_ADD | EV_CLEAR, 0, 0, GATE_UDATA);
+                setUserKev(setup, 0x20, PREDEL_ID,
+                    EV_ADD | EV_CLEAR, 0, 0, PREDEL_UDATA);
+                setUserKev(setup, 0x40, FINAL_ID,
+                    EV_ADD | EV_CLEAR, 0, 0, FINAL_UDATA);
+                setUserKev(setup, 0x60, FILL_ID,
+                    EV_ADD | EV_CLEAR, 0, 0, 0);
+                setHrtKev(changes, 0, HRT_ID,
+                    EV_ADD | EV_ONESHOT | EV_DISABLE, bt.addr);
+                setUserKev(changes, 0x20, GATE_ID, 0,
+                    NOTE_TRIGGER, 0, GATE_UDATA);
+                for (let i = 0; i < count; i++)
+                    setUserKev(changes, (i + 2) * 0x20, FILL_ID,
+                        EV_ADD | EV_CLEAR,
+                        (NOTE_FFCOPY | (i & 0x00ffffff)) >>> 0, i, 0);
+                setUserKev(changes, (count + 2) * 0x20, PREDEL_ID,
+                    0, NOTE_TRIGGER, 0, PREDEL_UDATA);
+                setHrtKev(changes, (count + 3) * 0x20,
+                    HRT_ID, EV_DELETE, 0);
+                setUserKev(changes, (count + 4) * 0x20, USER1_ID,
+                    EV_ADD | EV_CLEAR, 0, 0, USER1_UDATA);
+                setUserKev(changes, (count + 5) * 0x20, USER2_ID,
+                    EV_ADD | EV_CLEAR, 0, 0, USER2_UDATA);
+                setHrtKev(changes, (count + 6) * 0x20, HRT2_ID,
+                    EV_ADD | EV_ONESHOT, bt2.addr, HRT2_UDATA);
+                setUserKev(changes, (count + 7) * 0x20, FINAL_ID,
+                    0, NOTE_TRIGGER, 0, FINAL_UDATA);
+                changes.dv.setUint32(nchanges * 0x20, CANARY0, true);
+                changes.dv.setUint32(nchanges * 0x20 + 4, CANARY1, true);
+                changes.dv.setUint32(nchanges * 0x20 + 8,
+                    (CANARY0 ^ 0xffffffff) >>> 0, true);
+                changes.dv.setUint32(nchanges * 0x20 + 12,
+                    (CANARY1 ^ 0xffffffff) >>> 0, true);
+                setUserKev(workerGateExpected, 0, GATE_ID,
+                    EV_CLEAR, 0, 0, GATE_UDATA);
+                setUserKev(stockChange, 0, STOCK_ID,
+                    EV_ADD | EV_DISABLE | EV_CLEAR,
+                    0, 0, STOCK_UDATA);
+                for (let i = 0; i < KNOTE_TAIL; i++)
+                    setUserKev(knoteTailChanges, i * 0x20,
+                        (KNOTE_TAIL_BASE + i) >>> 0,
+                        EV_ADD | EV_DISABLE | EV_CLEAR,
+                        0, 0, (KNOTE_TAIL_BASE ^ i) >>> 0);
+
+                const getAffinity = function (dst) {
+                    dst.u8.fill(0);
+                    return invoke(function () {
+                        return sc(SYS.cpuset_getaffinity,
+                            CPU_LEVEL_WHICH, CPU_WHICH_TID, CURRENT_TID,
+                            0x10, dst.addr).i32;
+                    });
+                };
+                const setAffinity = function (src) {
+                    return invoke(function () {
+                        return sc(SYS.cpuset_setaffinity,
+                            CPU_LEVEL_WHICH, CPU_WHICH_TID, CURRENT_TID,
+                            0x10, src.addr).i32;
+                    });
+                };
+                const getPriority = function (dst) {
+                    dst.u8.fill(0);
+                    return invoke(function () {
+                        return sc(SYS.rtprio_thread, RTP_LOOKUP,
+                                  0, dst.addr).i32;
+                    });
+                };
+                const setPriority = function (src) {
+                    return invoke(function () {
+                        return sc(SYS.rtprio_thread, RTP_SET,
+                                  0, src.addr).i32;
+                    });
+                };
+
+                const sockets = [];
+                const socketClosed = [];
+                let kq = -1, groomKq = -1, stockKq = -1;
+                let installed = false, workerTask = null;
+                let workerResult = null, workerComplete = false;
+                let riskFired = false, mainReturned = false;
+                let setupResult = null, queryResult = null;
+                let queryExact = false, transactionExact = false;
+                let witnessExact = false, user2Witness = false;
+                let hrt2Witness = false, user1Unexpected = false;
+                let barrier = null, barrierPassed = false;
+                let signalDrain = null, signalDrainPassed = false;
+                let mainTouched = false, mainSchedulingRestored = false;
+                let workerSchedulingRestored = false;
+                let handlerRestored = false, maskRestored = false;
+                let kqClose = null, groomKqClose = null;
+                let stockKqClose = null, socketCleanup = null;
+                let cleanupVerified = false, stage = null;
+                let mainRequested = null, mainRestoreReadback = null;
+                let mainImmediateRestore = null;
+                let handlerVerifyInstalled = false;
+                let planAudit = null;
+                let knoteCalibration = null, knoteTailState = null;
+                let stockSetup = null;
+                let prefireWorkerRelease = null;
+                let criticalStartedAtMs = null, queryElapsedMs = null;
+                let cmsgPreflight = null;
+                let prewarm = { attempted: false, pktoptsSetOk: 0,
+                    pktoptsExpected: TOTAL_SOCKETS,
+                    complete: false, samePinnedCore: false,
+                    pktoptsPersisted: false,
+                    purpose:
+                        "precreate pktopts and warm option25 before native phase-force" };
+                let phaseState = null;
+                const pushUnique = function (a, v) {
+                    if (v >= 0 && a.indexOf(v) < 0) a.push(v);
+                };
+                const deferAll = function () {
+                    result.cleanupDeferred = true;
+                    result.powerCycleRequired = true;
+                    result.handlerHeld = installed;
+                    hrtDeferredState = true;
+                    if (kq >= 0) pushUnique(hrtDeferredKqs, kq);
+                    if (groomKq >= 0)
+                        pushUnique(hrtDeferredKqs, groomKq);
+                    if (stockKq >= 0)
+                        pushUnique(hrtDeferredKqs, stockKq);
+                    for (let i = 0; i < sockets.length; i++)
+                        if (!socketClosed[i])
+                            pushUnique(hrtDeferredFds, sockets[i]);
+                };
+                const closeBareSockets = function () {
+                    let closed = 0;
+                    for (let i = 0; i < sockets.length; i++) {
+                        const r = invoke(function () {
+                            return sc(SYS.close, sockets[i]).i32;
+                        });
+                        if (r.returned && r.rc === 0) {
+                            closed++; socketClosed[i] = true;
+                        }
+                    }
+                    return { total: sockets.length, closed: closed };
+                };
+                const clearCloseSockets = function () {
+                    let cleared = 0, closed = 0;
+                    const open = [];
+                    for (let i = 0; i < sockets.length; i++) {
+                        const cr = invoke(function () {
+                            return sc(SYS.setsockopt, sockets[i],
+                                IPPROTO_IPV6_A5, IPV6_RTHDR_A5,
+                                0, 0).i32;
+                        });
+                        if (cr.returned && cr.rc === 0) cleared++;
+                        const fr = invoke(function () {
+                            return sc(SYS.close, sockets[i]).i32;
+                        });
+                        if (fr.returned && fr.rc === 0) {
+                            closed++; socketClosed[i] = true;
+                        }
+                        else open.push(sockets[i]);
+                    }
+                    return { total: sockets.length, cleared: cleared,
+                        closed: closed, open: open };
+                };
+
+                hrtA4TransactionActive = true;
+                try {
+                    const maskRc = sc(SYS.sigprocmask, 0, 0,
+                                      maskBefore.addr).i32;
+                    const mask0 = maskBefore.dv.getUint32(0, true) >>> 0;
+                    if (maskRc !== 0 || (mask0 & SIGWINCH_MASK))
+                        throw new Error("sigwinch-not-unblocked");
+                    result.signalUnblocked = true;
+                    let rc = sc(SYS.thr_self, tid.addr).i32;
+                    const mainTid = tid.dv.getUint32(0, true) >>> 0;
+                    if (rc !== 0 || !mainTid)
+                        throw new Error("thr-self");
+                    rc = sc(SYS.thr_kill, mainTid, 0).i32;
+                    if (rc !== 0) throw new Error("thr-kill-zero-preflight");
+
+                    const msa = getAffinity(mainSavedMask);
+                    const msp = getPriority(mainSavedPrio);
+                    if (msa.rc !== 0 || msp.rc !== 0)
+                        throw new Error("save-main-scheduling");
+                    if (!(mainSavedMask.u8[(coreMain / 8) | 0]
+                            & (1 << (coreMain & 7))))
+                        throw new Error("main-core-not-allowed");
+                    mainOneMask.u8[(coreMain / 8) | 0]
+                        = 1 << (coreMain & 7);
+                    mainWorkPrio.dv.setUint16(0, RTP_PRIO_FIFO, true);
+                    mainWorkPrio.dv.setUint16(2, RTP, true);
+                    workerOneMask.u8[(coreWorker / 8) | 0]
+                        = 1 << (coreWorker & 7);
+                    workerWorkPrio.dv.setUint16(0, RTP_PRIO_FIFO, true);
+                    workerWorkPrio.dv.setUint16(2, WORKER_RTP, true);
+
+                    const workerReadCtx = makeCtx("hrt-a5-worker-read", 0x3000);
+                    if (!workerReadCtx) throw new Error("worker-read-context");
+                    let wrb = chain(workerReadCtx)
+                        .args([CPU_LEVEL_WHICH, CPU_WHICH_TID, CURRENT_TID,
+                               0x10, workerSavedMask.addr])
+                        .call(stubAddr.get(SYS.cpuset_getaffinity))
+                        .saveRax(workerReadMaskRc.addr)
+                        .args([RTP_LOOKUP, 0, workerSavedPrio.addr])
+                        .call(stubAddr.get(SYS.rtprio_thread))
+                        .saveRax(workerReadPrioRc.addr)
+                        .store(workerReadDone.addr, 1).end();
+                    layout(workerReadCtx, wrb.insts, wrb.targetIdx);
+                    let wrt = rpc("fire", workerReadCtx.S.low,
+                                  workerReadCtx.S.hi);
+                    let wrr = await waitTask(wrt, 1000);
+                    if (!wrr.done) wrr = await waitTask(wrt, 2200);
+                    if (!wrr.done) {
+                        hrtPinnedPhaseUnknown = true;
+                        throw new Error("worker-read-unknown");
+                    }
+                    if (wrr.value !== true
+                            || (p.read4(workerReadDone.addr) >>> 0) !== 1
+                            || readI32(workerReadMaskRc) !== 0
+                            || readI32(workerReadPrioRc) !== 0
+                            || !(workerSavedMask.u8[(coreWorker / 8) | 0]
+                                & (1 << (coreWorker & 7))))
+                        throw new Error("worker-scheduling-read");
+
+                    for (let i = 0; i < TOTAL_SOCKETS; i++) {
+                        const fd = sc(SYS.socket, AF_INET6_A5,
+                                      SOCK_DGRAM_A5, 0).i32;
+                        if (fd < 0)
+                            throw new Error("open-" + TOTAL_SOCKETS
+                                + "-sockets");
+                        sockets.push(fd);
+                        socketClosed.push(false);
+                    }
+                    kq = sc(SYS.kqueue).i32;
+                    if (kq < 0) throw new Error("kqueue");
+                    setupResult = invoke(function () {
+                        return sc(SYS.kevent, kq, setup.addr, 4,
+                                  0, 0, 0).i32;
+                    });
+                    if (!setupResult.returned || setupResult.rc !== 0)
+                        throw new Error("setup-user-filters");
+                    groomKq = sc(SYS.kqueue).i32;
+                    if (groomKq < 0)
+                        throw new Error("groom-kqueue");
+                    stockKq = sc(SYS.kqueue).i32;
+                    if (stockKq < 0)
+                        throw new Error("stock-kqueue");
+
+                    rc = sc(SYS.sigaction, SIGWINCH,
+                            sa.addr, oldSa.addr).i32;
+                    if (rc !== 0) throw new Error("install-sigwinch-handler");
+                    installed = true;
+                    result.caughtHandlerInstalled = true;
+                    rc = sc(SYS.sigaction, SIGWINCH, 0,
+                            verifySa.addr).i32;
+                    const maskInstallRc = sc(SYS.sigprocmask, 0, 0,
+                                              maskInstalled.addr).i32;
+                    handlerVerifyInstalled = rc === 0
+                        && bytesEqual(sa, verifySa, 0x20)
+                        && maskInstallRc === 0
+                        && bytesEqual(maskBefore, maskInstalled, 0x10)
+                        && !(maskInstalled.dv.getUint32(0, true)
+                             & SIGWINCH_MASK);
+                    if (!handlerVerifyInstalled)
+                        throw new Error("verify-sigwinch-handler");
+
+                    const workerAbortCtx = makeCtx("hrt-a5-worker-abort", 0x4000);
+                    const workerActionCtx = makeCtx("hrt-a5-worker-action", 0x5000);
+                    const workerVerifyCtx = makeCtx("hrt-a5-worker-verify", 0x2000);
+                    const workerWaitCtx = makeCtx("hrt-a5-worker-wait", 0x5000);
+                    const mainAbortCtx = makeCtx("hrt-a5-main-abort", 0x5000);
+                    const mainSuccessCtx = makeCtx("hrt-a5-main-success", 0x5000);
+                    const mainDispatchCtx = makeCtx("hrt-a5-main-dispatch", 0x3000);
+                    const mainPhaseCtx = makeCtx("hrt-a5-main-phase", 0x20000);
+                    const mainKnoteTailCtx = makeCtx("hrt-a5-knote-tail", 0x18000);
+                    const knoteProbeCtx = makeCtx("hrt-a5-knote-probe", 0x5000);
+                    if (!workerAbortCtx || !workerActionCtx
+                            || !workerVerifyCtx || !workerWaitCtx
+                            || !mainAbortCtx || !mainSuccessCtx
+                            || !mainDispatchCtx || !mainPhaseCtx
+                            || !mainKnoteTailCtx || !knoteProbeCtx)
+                        throw new Error("context-allocation");
+                    const workerEnterRc = { setAffinity: workerPinRc,
+                        setPriority: workerPrioRc,
+                        checkAffinity: workerPinCheckRc,
+                        checkPriority: workerPrioCheckRc };
+                    const workerLeaveRc = { restoreAffinity: workerRestoreRc,
+                        restorePriority: workerRestorePrioRc,
+                        checkAffinity: workerRestoreCheckRc,
+                        checkPriority: workerRestorePrioCheckRc };
+                    const mainLeaveRc = { restoreAffinity: mainRestoreRc,
+                        restorePriority: mainRestorePrioRc,
+                        checkAffinity: mainRestoreCheckRc,
+                        checkPriority: mainRestorePrioCheckRc };
+
+                    let wab = chain(workerAbortCtx)
+                        .store(workerAbort.addr, ABORT);
+                    wab = appendHrtNativeScheduleLeave(wab, CURRENT_TID,
+                        workerSavedMask, workerSavedPrio, workerLeaveRc,
+                        workerRestoredMask, workerRestoredPrio)
+                        .store(workerDone.addr, DONE).end();
+                    layout(workerAbortCtx, wab.insts, wab.targetIdx);
+                    const workerAbortStart = ctxStart(workerAbortCtx);
+
+                    let wac = chain(workerActionCtx)
+                        .store(workerEventOk.addr, EVENT_OK);
+                    // Snapshot the shared return marker immediately around
+                    // thr_kill.  memcmp rc==0 means the main critical kevent
+                    // had not yet published MAIN_RETURNED at that point.
+                    wac = wac.args([mainReturnedMarker.addr,
+                            mainReturnedZero.addr, 8])
+                        .call(memcmpTarget)
+                        .saveRax(workerSawNotReturnedPreKillRc.addr);
+                    wac = appendTsc(wac, workerPreKillTsc)
+                        .args([mainTid, SIGWINCH])
+                        .call(stubAddr.get(SYS.thr_kill))
+                        .saveRax(workerKillRc.addr);
+                    wac = appendTsc(wac, workerPostKillTsc)
+                        .args([mainReturnedMarker.addr,
+                               mainReturnedZero.addr, 8])
+                        .call(memcmpTarget)
+                        .saveRax(workerSawNotReturnedPostKillRc.addr)
+                        .args([kq, 0, 0, workerPostOut.addr, 1,
+                               zeroTimeout.addr])
+                        .call(stubAddr.get(SYS.kevent))
+                        .saveRax(workerPollRc.addr);
+                    wac = appendTsc(wac, workerPostPollTsc);
+                    wac = appendHrtNativeScheduleLeave(wac, CURRENT_TID,
+                        workerSavedMask, workerSavedPrio, workerLeaveRc,
+                        workerRestoredMask, workerRestoredPrio)
+                        .store(workerDone.addr, DONE).end();
+                    layout(workerActionCtx, wac.insts, wac.targetIdx);
+                    const workerActionStart = ctxStart(workerActionCtx);
+
+                    let wvb = chain(workerVerifyCtx)
+                        .args([workerGateOut.addr,
+                               workerGateExpected.addr, 10])
+                        .call(memcmpTarget).saveRax(workerCmpRc.addr)
+                        .rawList(branchSuffix(0, workerActionStart,
+                                              workerAbortStart)).seal();
+                    layout(workerVerifyCtx, wvb.insts, wvb.targetIdx);
+                    const workerVerifyStart = ctxStart(workerVerifyCtx);
+
+                    let wwb = appendHrtNativeScheduleEnter(
+                        chain(workerWaitCtx), CURRENT_TID,
+                        workerOneMask, workerWorkPrio, workerEnterRc,
+                        workerCheckMask, workerCheckPrio)
+                        .store(workerPinDone.addr, 1)
+                        .store(workerReady.addr, READY)
+                        .args([kq, 0, 0, workerGateOut.addr, 1,
+                               workerTimeout.addr])
+                        .call(stubAddr.get(SYS.kevent))
+                        .saveRax(workerWaitRc.addr)
+                        .rawList(branchSuffix(-1, workerVerifyStart,
+                                              workerAbortStart)).seal();
+                    layout(workerWaitCtx, wwb.insts, wwb.targetIdx);
+
+                    let mab = appendTsc(chain(mainAbortCtx),
+                                        mainCriticalReturnTsc);
+                    mab = appendTsc(mab, mainReturnTsc)
+                        .store(mainReturnedMarker.addr, MAIN_RETURNED)
+                        .rawRepeat(T.ret, 1);
+                    mab = appendHrtNativeScheduleLeave(mab, CURRENT_TID,
+                        mainSavedMask, mainSavedPrio, mainLeaveRc,
+                        mainNativeMask, mainNativePrio)
+                        .store(mainPath.addr, MAIN_ABORT)
+                        .store(mainRestoreDone.addr, 1).end();
+                    layout(mainAbortCtx, mab.insts, mab.targetIdx);
+                    const mainAbortStart = ctxStart(mainAbortCtx);
+
+                    // HRT2 is the first common malloc-128 allocation after
+                    // old-h free inside the same kevent.  No socket spray is
+                    // issued after return; this path records completion only.
+                    let msb = appendTsc(chain(mainSuccessCtx),
+                                        mainCriticalReturnTsc);
+                    msb = appendTsc(msb, mainReturnTsc)
+                        .store(mainReturnedMarker.addr, MAIN_RETURNED)
+                        .rawRepeat(T.ret, 1);
+                    msb = appendHrtNativeScheduleLeave(msb, CURRENT_TID,
+                        mainSavedMask, mainSavedPrio, mainLeaveRc,
+                        mainNativeMask, mainNativePrio)
+                        .store(mainPath.addr, MAIN_SUCCESS)
+                        .store(mainRestoreDone.addr, 1).end();
+                    layout(mainSuccessCtx, msb.insts, msb.targetIdx);
+                    const mainSuccessStart = ctxStart(mainSuccessCtx);
+
+                    let mdb = chain(mainDispatchCtx)
+                        .store(phasePassed.addr, 1)
+                        .store(riskReached.addr, 1)
+                        .store(mainEnteredMarker.addr, MAIN_ENTERED);
+                    mdb = appendTsc(mdb, mainDispatchEnterTsc)
+                        .args([kq, changes.addr, nchanges, 0, 0, 0])
+                        .call(stubAddr.get(SYS.kevent))
+                        .saveRax(mainRc.addr)
+                        .rawList(branchSuffix(0, mainSuccessStart,
+                                              mainAbortStart)).seal();
+                    layout(mainDispatchCtx, mdb.insts, mdb.targetIdx);
+                    const mainDispatchStart = ctxStart(mainDispatchCtx);
+
+                    // Deterministically normalize the two per-CPU malloc-128
+                    // buckets for capacity 128.  Every A is option25/cmsg88
+                    // (one persistent RTHDR allocation); every F is a null
+                    // direct-RTHDR clear (one free).  All 894 returns are
+                    // compared with a zero page before the only branch that
+                    // can reach HRT.  No JavaScript or kernel call exists
+                    // between the final A127 and mainDispatchCtx.
+                    let phaseSlot = 0;
+                    const phaseA = function (b, socketIndex) {
+                        const dst = phaseRc.addr.add32(phaseSlot++ * 8);
+                        return b.args([sockets[socketIndex],
+                            IPPROTO_IPV6_A5, IPV6_2292PKTOPTIONS_A5,
+                            rthdrCmsg.addr, RTHDR_CMSG_LEN])
+                            .call(stubAddr.get(SYS.setsockopt))
+                            .saveRax(dst);
+                    };
+                    const phaseF = function (b, socketIndex) {
+                        const dst = phaseRc.addr.add32(phaseSlot++ * 8);
+                        return b.args([sockets[socketIndex],
+                            IPPROTO_IPV6_A5, IPV6_RTHDR_A5, 0, 0])
+                            .call(stubAddr.get(SYS.setsockopt))
+                            .saveRax(dst);
+                    };
+                    let mpb = appendTsc(chain(mainPhaseCtx), mainPreTsc);
+                    for (let i = 0; i < 256; i++) mpb = phaseA(mpb, i);
+                    for (let i = 0; i < 256; i++) mpb = phaseF(mpb, i);
+                    for (let i = 127; i <= 254; i++) mpb = phaseA(mpb, i);
+                    for (let i = 128; i <= 254; i++) mpb = phaseF(mpb, i);
+                    for (let i = 128; i <= 254; i++) mpb = phaseA(mpb, i);
+                    if (phaseSlot !== PHASE_CALLS)
+                        throw new Error("phase-plan-call-count");
+                    mpb = mpb.args([phaseRc.addr, phaseZero.addr,
+                                    PHASE_CALLS * 8])
+                        .call(memcmpTarget).saveRax(phaseCmpRc.addr)
+                        .rawList(branchSuffix(0, mainDispatchStart,
+                                              mainAbortStart)).seal();
+                    layout(mainPhaseCtx, mpb.insts, mpb.targetIdx);
+                    const mainPhaseStart = ctxStart(mainPhaseCtx);
+
+                    // One serialized native sample shape.  CPUID's PUSH RBX
+                    // overwrites its already-consumed helper-address qword, so
+                    // the context is re-laid out before every invocation.
+                    // No HRT exists while the feedback oracle runs.
+                    let kpb = appendTsc(chain(knoteProbeCtx),
+                                        knoteProbeBefore)
+                        .args([groomKq, knoteProbeChange.addr,
+                               1, 0, 0, 0])
+                        .call(stubAddr.get(SYS.kevent))
+                        .saveRax(knoteProbeRc.addr);
+                    kpb = appendTsc(kpb, knoteProbeAfter).end();
+                    layout(knoteProbeCtx, kpb.insts, kpb.targetIdx);
+
+                    // Once the third exact refill boundary is identified,
+                    // this is the only entry point: 125 fresh USER adds,
+                    // stock-kqueue close, malloc-128 normalization, and the
+                    // critical kevent are one uninterrupted prepared chain.
+                    let ktb = chain(mainKnoteTailCtx)
+                        .store(knoteTailEntered.addr, 1);
+                    for (let i = 0; i < KNOTE_TAIL; i++) {
+                        ktb = ktb.args([groomKq,
+                            knoteTailChanges.addr.add32(i * 0x20),
+                            1, 0, 0, 0])
+                            .call(stubAddr.get(SYS.kevent))
+                            .saveRax(knoteTailStatus.addr.add32(i * 8));
+                    }
+                    ktb = ktb.args([stockKq])
+                        .call(stubAddr.get(SYS.close))
+                        .saveRax(knoteTailStatus.addr.add32(
+                            KNOTE_TAIL * 8))
+                        .store(stockCloseMarker.addr, 1)
+                        .args([knoteTailStatus.addr, knoteTailZero.addr,
+                               (KNOTE_TAIL + 1) * 8])
+                        .rawRepeat(T.ret, 1)
+                        .call(memcmpTarget)
+                        .saveRax(knoteTailCmpRc.addr)
+                        .rawList(branchSuffix(0, mainPhaseStart,
+                                              mainAbortStart)).seal();
+                    layout(mainKnoteTailCtx, ktb.insts, ktb.targetIdx);
+
+                    const countAddr = function (insts, addr) {
+                        let n = 0;
+                        for (let i = 0; i < insts.length; i++)
+                            if (insts[i] && typeof insts[i] === "object"
+                                    && sameI64(insts[i], addr)) n++;
+                        return n;
+                    };
+                    planAudit = {
+                        workerWaitKevents: countAddr(wwb.insts,
+                            stubAddr.get(SYS.kevent)),
+                        workerActionKevents: countAddr(wac.insts,
+                            stubAddr.get(SYS.kevent)),
+                        workerActionKills: countAddr(wac.insts,
+                            stubAddr.get(SYS.thr_kill)),
+                        workerAbortKills: countAddr(wab.insts,
+                            stubAddr.get(SYS.thr_kill)),
+                        mainDispatchKevents: countAddr(mdb.insts,
+                            stubAddr.get(SYS.kevent)),
+                        mainDispatchSprays: countAddr(mdb.insts,
+                            stubAddr.get(SYS.setsockopt)),
+                        mainPhaseSockopts: countAddr(mpb.insts,
+                            stubAddr.get(SYS.setsockopt)),
+                        mainPhasePayloadRefs: countAddr(mpb.insts,
+                            rthdrCmsg.addr),
+                        mainPhaseMemcmps: countAddr(mpb.insts,
+                            memcmpTarget),
+                        mainPhaseKevents: countAddr(mpb.insts,
+                            stubAddr.get(SYS.kevent)),
+                        mainPhaseKills: countAddr(mpb.insts,
+                            stubAddr.get(SYS.thr_kill)),
+                        mainSuccessSockopts: countAddr(msb.insts,
+                            stubAddr.get(SYS.setsockopt)),
+                        mainAbortSockopts: countAddr(mab.insts,
+                            stubAddr.get(SYS.setsockopt)),
+                        probeKevents: countAddr(kpb.insts,
+                            stubAddr.get(SYS.kevent)),
+                        tailKevents: countAddr(ktb.insts,
+                            stubAddr.get(SYS.kevent)),
+                        tailCloses: countAddr(ktb.insts,
+                            stubAddr.get(SYS.close)),
+                        tailMemcmps: countAddr(ktb.insts, memcmpTarget),
+                        tailHrtRefs: countAddr(ktb.insts, bt.addr),
+                        tailPhaseEntryRefs: countAddr(ktb.insts,
+                            mainPhaseStart),
+                        criticalRecords: nchanges,
+                        criticalExistingTouches: 1 + count + 1,
+                        oldHrtFirst: changes.dv.getUint32(0, true)
+                                === HRT_ID
+                            && changes.dv.getInt16(8, true) === EVFILT_HRT
+                            && changes.dv.getUint16(10, true)
+                                === (EV_ADD | EV_ONESHOT | EV_DISABLE)
+                            && sameI64(p.read8(changes.addr.add32(16)),
+                                       bt.addr),
+                        suffixExact:
+                            changes.dv.getUint32((count + 3) * 0x20,
+                                true) === HRT_ID
+                            && changes.dv.getUint16(
+                                (count + 3) * 0x20 + 10, true)
+                                === EV_DELETE
+                            && changes.dv.getUint32(
+                                (count + 4) * 0x20, true) === USER1_ID
+                            && changes.dv.getInt16(
+                                (count + 4) * 0x20 + 8, true)
+                                === EVFILT_USER
+                            && changes.dv.getUint16(
+                                (count + 4) * 0x20 + 10, true)
+                                === (EV_ADD | EV_CLEAR)
+                            && changes.dv.getUint32(
+                                (count + 4) * 0x20 + 24, true)
+                                === USER1_UDATA
+                            && changes.dv.getUint32(
+                                (count + 5) * 0x20, true) === USER2_ID
+                            && changes.dv.getInt16(
+                                (count + 5) * 0x20 + 8, true)
+                                === EVFILT_USER
+                            && changes.dv.getUint16(
+                                (count + 5) * 0x20 + 10, true)
+                                === (EV_ADD | EV_CLEAR)
+                            && changes.dv.getUint32(
+                                (count + 5) * 0x20 + 24, true)
+                                === USER2_UDATA
+                            && changes.dv.getUint32(
+                                (count + 6) * 0x20, true) === HRT2_ID
+                            && changes.dv.getInt16(
+                                (count + 6) * 0x20 + 8, true)
+                                === EVFILT_HRT
+                            && changes.dv.getUint16(
+                                (count + 6) * 0x20 + 10, true)
+                                === (EV_ADD | EV_ONESHOT)
+                            && sameI64(p.read8(changes.addr.add32(
+                                (count + 6) * 0x20 + 16)), bt2.addr)
+                            && changes.dv.getUint32(
+                                (count + 6) * 0x20 + 24, true)
+                                === HRT2_UDATA
+                            && changes.dv.getUint32(
+                                (count + 7) * 0x20, true) === FINAL_ID
+                            && changes.dv.getInt16(
+                                (count + 7) * 0x20 + 8, true)
+                                === EVFILT_USER
+                            && changes.dv.getUint32(
+                                (count + 7) * 0x20 + 12, true)
+                                === NOTE_TRIGGER
+                    };
+                    planAudit.passed = planAudit.workerWaitKevents === 1
+                        && planAudit.workerActionKevents === 1
+                        && planAudit.workerActionKills === 1
+                        && planAudit.workerAbortKills === 0
+                        && planAudit.mainDispatchKevents === 1
+                        && planAudit.mainDispatchSprays === 0
+                        && planAudit.mainPhaseSockopts === PHASE_CALLS
+                        && planAudit.mainPhasePayloadRefs
+                            === PHASE_SET_CALLS
+                        && planAudit.mainPhaseMemcmps === 1
+                        && planAudit.mainPhaseKevents === 0
+                        && planAudit.mainPhaseKills === 0
+                        && planAudit.mainSuccessSockopts === 0
+                        && planAudit.mainAbortSockopts === 0
+                        && planAudit.probeKevents === 1
+                        && planAudit.tailKevents === KNOTE_TAIL
+                        && planAudit.tailCloses === 1
+                        && planAudit.tailMemcmps === 1
+                        && planAudit.tailHrtRefs === 0
+                        && planAudit.tailPhaseEntryRefs >= 1
+                        && planAudit.criticalRecords === count + 8
+                        && planAudit.criticalExistingTouches === count + 2
+                        && planAudit.oldHrtFirst
+                        && planAudit.suffixExact;
+                    if (!planAudit.passed)
+                        throw new Error("native-plan-structural-audit");
+
+                    mainTouched = true;
+                    const setMainAffinity = setAffinity(mainOneMask);
+                    const setMainPriority = setMainAffinity.rc === 0
+                        ? setPriority(mainWorkPrio)
+                        : { returned: false, rc: -999, errno: -999 };
+                    const checkMainAffinity = getAffinity(mainCheckMask);
+                    const checkMainPriority = getPriority(mainCheckPrio);
+                    mainRequested = { setAffinity: setMainAffinity,
+                        setPriority: setMainPriority,
+                        checkAffinity: checkMainAffinity,
+                        checkPriority: checkMainPriority,
+                        affinityMatches: checkMainAffinity.rc === 0
+                            && bytesEqual(mainCheckMask, mainOneMask, 16),
+                        priorityMatches: checkMainPriority.rc === 0
+                            && bytesEqual(mainCheckPrio, mainWorkPrio, 4) };
+                    if (setMainAffinity.rc !== 0 || setMainPriority.rc !== 0
+                            || !mainRequested.affinityMatches
+                            || !mainRequested.priorityMatches)
+                        throw new Error("main-scheduling-preflight");
+
+                    // Allocate ip6_pktopts on every socket without touching
+                    // malloc-128.  The later option-25 calls therefore have
+                    // exactly one common malloc-128 allocation: their
+                    // persistent 72-byte RTHDR.  This preparation happens
+                    // before the phase word, so its allocator side effects do
+                    // not need to be known.
+                    prewarm.attempted = true;
+                    prewarm.samePinnedCore = true;
+                    for (let i = 0; i < sockets.length; i++) {
+                        const tr = invoke(function () {
+                            return sc(SYS.setsockopt, sockets[i],
+                                IPPROTO_IPV6_A5, IPV6_TCLASS_A5,
+                                tclass.addr, 4).i32;
+                        });
+                        if (!tr.returned || tr.rc !== 0) {
+                            prewarm.firstFailure = { index: i,
+                                operation: "tclass-pktopts", result: tr };
+                            throw new Error("pktopts-precreate-" + i);
+                        }
+                        prewarm.pktoptsSetOk++;
+                    }
+
+                    // Validate the 2292 control-message ABI and its persistent
+                    // socket readback before arming HRT.  Failure here is a
+                    // clean pre-fire rejection: no UAF or kernel write has
+                    // been attempted yet.
+                    const pfSet = invoke(function () {
+                        return sc(SYS.setsockopt, sockets[0],
+                            IPPROTO_IPV6_A5, IPV6_2292PKTOPTIONS_A5,
+                            rthdrCmsg.addr, RTHDR_CMSG_LEN).i32;
+                    });
+                    readback.u8.fill(0);
+                    readbackLen.u8.fill(0);
+                    readbackLen.dv.setUint32(0, RTHDR_LEN, true);
+                    const pfGet = invoke(function () {
+                        return sc(SYS.getsockopt, sockets[0],
+                            IPPROTO_IPV6_A5, IPV6_RTHDR_A5,
+                            readback.addr, readbackLen.addr).i32;
+                    });
+                    const pfLength = readbackLen.dv.getUint32(0, true);
+                    const pfPayloadExact = pfGet.returned && pfGet.rc === 0
+                        && pfLength === RTHDR_LEN
+                        && bytesEqual(readback, rthdr, RTHDR_LEN);
+                    const pfClear = invoke(function () {
+                        return sc(SYS.setsockopt, sockets[0],
+                            IPPROTO_IPV6_A5, IPV6_RTHDR_A5, 0, 0).i32;
+                    });
+                    cmsgPreflight = { option: IPV6_2292PKTOPTIONS_A5,
+                        cmsgLength: RTHDR_CMSG_LEN, set: pfSet, get: pfGet,
+                        readbackLength: pfLength,
+                        payloadExact: pfPayloadExact, clear: pfClear,
+                        passed: pfSet.returned && pfSet.rc === 0
+                            && pfPayloadExact && pfClear.returned
+                            && pfClear.rc === 0 };
+                    result.sprayProtocolPreflight = cmsgPreflight;
+                    if (!cmsgPreflight.passed)
+                        throw new Error("2292-rthdr-preflight");
+                    prewarm.complete = prewarm.pktoptsSetOk
+                        === TOTAL_SOCKETS && cmsgPreflight.passed;
+                    prewarm.pktoptsPersisted = prewarm.complete;
+                    if (!prewarm.complete)
+                        throw new Error("pktopts-prewarm-incomplete");
+
+                    // Create exactly one disabled stock KNOTE on the pinned
+                    // main core.  It remains live until the native tail
+                    // closes this kqueue after the 125 calibrated adds.
+                    stockSetup = invoke(function () {
+                        return sc(SYS.kevent, stockKq,
+                            stockChange.addr, 1, 0, 0, 0).i32;
+                    });
+                    if (!stockSetup.returned || stockSetup.rc !== 0)
+                        throw new Error("stock-knote-add");
+
+                    // Adaptive KNOTE oracle.  A strong local refill peak must
+                    // be followed by two local maxima exactly 128/128 apart.
+                    // The stronger first-peak test rejects the lighter 64/128
+                    // periodic costs seen in safe calibration.  Stopping on
+                    // the third boundary leaves a
+                    // newly refilled allocation bucket at A127/F0.  No HRT
+                    // object exists at this point.
+                    const probeSamples = [];
+                    const probeRcs = [];
+                    let knoteProbeStackRelayouts = 0;
+                    let cadence = null;
+                    for (let i = 0; i < KNOTE_PROBE_MAX; i++) {
+                        for (let z = 0; z < 0x20; z++)
+                            knoteProbeChange.u8[z] = 0;
+                        setUserKev(knoteProbeChange, 0,
+                            (KNOTE_PROBE_BASE + i) >>> 0,
+                            EV_ADD | EV_DISABLE | EV_CLEAR,
+                            0, 0, (KNOTE_PROBE_BASE ^ i) >>> 0);
+                        knoteProbeBefore.u8.fill(0);
+                        knoteProbeAfter.u8.fill(0);
+                        knoteProbeRc.dv.setUint32(0,
+                            RC_SENTINEL, true);
+                        // appendTsc() contains two single-use CPUID sites.  A
+                        // prior invocation has saved RBX over both target
+                        // qwords, so restore the complete prepared stack before
+                        // entering it again.
+                        layout(knoteProbeCtx, kpb.insts, kpb.targetIdx);
+                        knoteProbeStackRelayouts++;
+                        triggerPrepared(knoteProbeCtx);
+                        const prc = readI32(knoteProbeRc);
+                        const cycles = qwordDelta(
+                            readQword(knoteProbeAfter),
+                            readQword(knoteProbeBefore));
+                        probeRcs.push(prc);
+                        probeSamples.push(cycles);
+                        if (prc !== 0 || cycles === null
+                                || !Number.isFinite(cycles)
+                                || cycles <= 0)
+                            throw new Error("knote-probe-sample-" + i);
+                        if (i < KNOTE_BOUNDARIES
+                                * KNOTE_CAPACITY) continue;
+                        const candidate = [i - 2 * KNOTE_CAPACITY,
+                            i - KNOTE_CAPACITY, i];
+                        const local = candidate.map(function (index, which) {
+                            const neighbors = [];
+                            const lo = which === 2 ? -16 : -8;
+                            const hi = which === 2 ? -1 : 8;
+                            for (let d = lo; d <= hi; d++) {
+                                if (d === 0) continue;
+                                const at = index + d;
+                                if (at >= 0 && at < probeSamples.length)
+                                    neighbors.push(probeSamples[at]);
+                            }
+                            const localMedian = median(neighbors);
+                            const localP90 = percentile(neighbors, 0.90);
+                            const value = probeSamples[index];
+                            return { index: index, value: value,
+                                localMedian: localMedian,
+                                localP90: localP90,
+                                ratio: value / localMedian,
+                                excess: value - localMedian,
+                                prominent: value / localMedian >= 1.08 };
+                        });
+                        const localMax = function (index, future) {
+                            const value = probeSamples[index];
+                            for (let d = -4; d <= (future ? 4 : -1); d++) {
+                                if (d === 0) continue;
+                                if (probeSamples[index + d] >= value)
+                                    return false;
+                            }
+                            return true;
+                        };
+                        const firstPeakStrong = local[0].ratio >= 1.5;
+                        const repeatedPeaks = local[1].ratio >= 1.08
+                            && local[2].ratio >= 1.08;
+                        const exactLocalMaxima = localMax(candidate[0], true)
+                            && localMax(candidate[1], true)
+                            && localMax(candidate[2], false);
+                        if (firstPeakStrong && repeatedPeaks
+                                && exactLocalMaxima) {
+                            cadence = { boundaries: candidate,
+                                spacing: [KNOTE_CAPACITY,
+                                    KNOTE_CAPACITY],
+                                boundaryCycles: local.map(function (x) {
+                                    return x.value;
+                                }),
+                                localEvidence: local,
+                                firstPeakStrong: firstPeakStrong,
+                                repeatedPeaks: repeatedPeaks,
+                                exactLocalMaxima: exactLocalMaxima,
+                                classifierRevision:
+                                    "strong-first-128x2-min-i384-v2",
+                                classifier:
+                                    "strong first refill plus two local maxima exactly 128 apart",
+                                samplesUsed: i + 1 };
+                            break;
+                        }
+                    }
+                    knoteCalibration = {
+                        capacity: KNOTE_CAPACITY,
+                        requiredBoundaries: KNOTE_BOUNDARIES,
+                        maxSamples: KNOTE_PROBE_MAX,
+                        sampleCount: probeSamples.length,
+                        allRcZero: probeRcs.every(function (v) {
+                            return v === 0;
+                        }),
+                        stackRelayouts: knoteProbeStackRelayouts,
+                        singleUseCpuidSitesRewritten:
+                            knoteProbeStackRelayouts === probeSamples.length,
+                        guardIntact:
+                            knoteProbeChange.dv.getUint32(0x20, true)
+                                === CANARY0
+                            && knoteProbeChange.dv.getUint32(0x24, true)
+                                === CANARY1
+                            && knoteProbeChange.dv.getUint32(0x28, true)
+                                === ((CANARY0 ^ CANARY1) >>> 0),
+                        cadence: cadence,
+                        exact: !!cadence
+                    };
+                    knoteCalibration.exact = knoteCalibration.exact
+                        && knoteCalibration.allRcZero
+                        && knoteCalibration.guardIntact
+                        && knoteCalibration.singleUseCpuidSitesRewritten;
+                    result.knoteCalibration = knoteCalibration;
+                    if (!knoteCalibration.exact)
+                        throw new Error("knote-refill-cadence-not-exact");
+
+                    // Start the timed worker only after calibration.  Its
+                    // read-only wait does not allocate a KNOTE, and the
+                    // two-second timeout is now reserved for tail+critical.
+                    workerTask = rpc("fire", workerWaitCtx.S.low,
+                                     workerWaitCtx.S.hi);
+                    const readyDeadline = Date.now()
+                        + HRT_WORKER_READY_TIMEOUT_MS;
+                    while (Date.now() < readyDeadline
+                            && (p.read4(workerReady.addr) >>> 0) !== READY) {}
+                    const workerPinned =
+                        (p.read4(workerReady.addr) >>> 0) === READY
+                        && (p.read4(workerPinDone.addr) >>> 0) === 1
+                        && readI32(workerPinRc) === 0
+                        && readI32(workerPrioRc) === 0
+                        && readI32(workerPinCheckRc) === 0
+                        && readI32(workerPrioCheckRc) === 0
+                        && bytesEqual(workerCheckMask, workerOneMask, 16)
+                        && bytesEqual(workerCheckPrio, workerWorkPrio, 4);
+                    if (!workerPinned)
+                        throw new Error("worker-native-not-ready");
+                    if (readI32(workerWaitRc) !== RC_SENTINEL
+                            || (p.read4(workerDone.addr) >>> 0) !== 0)
+                        throw new Error("worker-wait-ended-before-main");
+
+                    let fireGateAge = null;
+                    if (!explicitRiskOverride) {
+                        fireGateAge = Date.now() - gate.verifiedAtMs;
+                        result.gateMetadata.fireAgeMs = fireGateAge;
+                        if (fireGateAge < 0
+                                || fireGateAge > HRT_A5_WAIT_GATE_TTL_MS)
+                            throw new Error("c0-attestation-expired-at-fire");
+                    } else {
+                        // The explicit token bypasses only C0 freshness.  All
+                        // structural, scheduling, signal, allocation, worker,
+                        // and native-plan gates above still completed.
+                        result.gateMetadata.gateAgeRecheckBypassed = true;
+                        result.gateMetadata.fireAgeMs = null;
+                    }
+
+                    hrtA5PendingSignalWriteAttempted = true;
+                    result.phaseForceAttempted = true;
+                    // Until a normal fail-closed return proves otherwise,
+                    // cleanup must assume the pivot may have reached HRT.
+                    riskFired = true;
+                    result.riskFired = true;
+                    result.destructiveWorkAttempted = true;
+                    result.uafAttempted = true;
+                    result.kernelWriteAttempted = true;
+                    criticalStartedAtMs = Date.now();
+                    triggerPrepared(mainKnoteTailCtx);
+                    mainReturned = true;
+
+                    const tailBad = [];
+                    for (let i = 0; i < KNOTE_TAIL; i++) {
+                        const trc = knoteTailStatus.dv.getInt32(i * 8, true);
+                        if (trc !== 0 && tailBad.length < 16)
+                            tailBad.push({ index: i, rc: trc });
+                    }
+                    const stockNativeRc = knoteTailStatus.dv.getInt32(
+                        KNOTE_TAIL * 8, true);
+                    const stockMarker = (p.read4(
+                        stockCloseMarker.addr) >>> 0) === 1;
+                    const tailGuardOk =
+                        knoteTailChanges.dv.getUint32(
+                            KNOTE_TAIL * 0x20, true) === CANARY0
+                        && knoteTailChanges.dv.getUint32(
+                            KNOTE_TAIL * 0x20 + 4, true) === CANARY1
+                        && knoteTailChanges.dv.getUint32(
+                            KNOTE_TAIL * 0x20 + 8, true)
+                            === ((CANARY0 ^ 0xffffffff) >>> 0)
+                        && knoteTailChanges.dv.getUint32(
+                            KNOTE_TAIL * 0x20 + 12, true)
+                            === ((CANARY1 ^ 0xffffffff) >>> 0)
+                        && knoteTailStatus.dv.getUint32(
+                            (KNOTE_TAIL + 1) * 8, true) === CANARY0
+                        && knoteTailStatus.dv.getUint32(
+                            (KNOTE_TAIL + 1) * 8 + 4, true) === CANARY1
+                        && knoteTailStatus.dv.getUint32(
+                            (KNOTE_TAIL + 1) * 8 + 8, true)
+                            === ((CANARY0 ^ 0xffffffff) >>> 0)
+                        && knoteTailStatus.dv.getUint32(
+                            (KNOTE_TAIL + 1) * 8 + 12, true)
+                            === ((CANARY1 ^ 0xffffffff) >>> 0);
+                    const tailExact =
+                        (p.read4(knoteTailEntered.addr) >>> 0) === 1
+                        && tailBad.length === 0
+                        && stockMarker && stockNativeRc === 0
+                        && readI32(knoteTailCmpRc) === 0
+                        && tailGuardOk;
+                    const nativePreHrtAbortProven =
+                        (p.read4(phasePassed.addr) >>> 0) === 0
+                        && (p.read4(riskReached.addr) >>> 0) === 0
+                        && readI32(mainRc) === RC_SENTINEL
+                        && (p.read4(mainPath.addr) >>> 0) === MAIN_ABORT
+                        && (p.read4(mainRestoreDone.addr) >>> 0) === 1
+                        && readI32(mainRestoreRc) === 0
+                        && readI32(mainRestorePrioRc) === 0
+                        && readI32(mainRestoreCheckRc) === 0
+                        && readI32(mainRestorePrioCheckRc) === 0
+                        && bytesEqual(mainNativeMask, mainSavedMask, 16)
+                        && bytesEqual(mainNativePrio, mainSavedPrio, 4);
+                    knoteTailState = { count: KNOTE_TAIL,
+                        entryState: "A127/F0 after third refill",
+                        afterTail: "A2/F0",
+                        afterStockClose: "A2/F1",
+                        badAdds: tailBad, stockCloseRc: stockNativeRc,
+                        stockCloseMarker: stockMarker,
+                        compareRc: readI32(knoteTailCmpRc),
+                        guardsIntact: tailGuardOk,
+                        nativePreHrtAbortProven: nativePreHrtAbortProven,
+                        exact: tailExact };
+                    result.knoteTail = knoteTailState;
+                    if (stockMarker && stockNativeRc === 0) {
+                        stockKqClose = { returned: true, rc: 0,
+                            native: true };
+                        stockKq = -1;
+                    }
+                    if (!tailExact) {
+                        if (nativePreHrtAbortProven) {
+                            riskFired = false;
+                            result.riskFired = false;
+                            result.destructiveWorkAttempted = false;
+                            result.uafAttempted = false;
+                            result.kernelWriteAttempted = false;
+                        }
+                        throw new Error("knote-tail-aborted-before-hrt");
+                    }
+
+                    const phaseBad = [];
+                    for (let i = 0; i < PHASE_CALLS; i++) {
+                        const prc = phaseRc.dv.getInt32(i * 8, true);
+                        if (prc !== 0 && phaseBad.length < 16)
+                            phaseBad.push({ index: i, rc: prc });
+                    }
+                    const phaseCmp = readI32(phaseCmpRc);
+                    const phaseSuccessPath =
+                        (p.read4(phasePassed.addr) >>> 0) === 1;
+                    const riskPathMarker =
+                        (p.read4(riskReached.addr) >>> 0) === 1;
+                    const phaseAbortReturned = !phaseSuccessPath
+                        && !riskPathMarker
+                        && (p.read4(mainPath.addr) >>> 0) === MAIN_ABORT
+                        && (p.read4(mainRestoreDone.addr) >>> 0) === 1
+                        && nativePreHrtAbortProven;
+                    if (phaseAbortReturned) riskFired = false;
+                    const phaseExact = phaseCmp === 0
+                        && phaseBad.length === 0 && phaseSuccessPath
+                        && riskPathMarker;
+                    phaseState = { capacity: PHASE_CAPACITY,
+                        calls: PHASE_CALLS, sets: PHASE_SET_CALLS,
+                        clears: PHASE_CLEAR_CALLS,
+                        compareRc: phaseCmp, bad: phaseBad,
+                        successPath: phaseSuccessPath,
+                        riskPathReached: riskPathMarker,
+                        failClosedAbortReturned: phaseAbortReturned,
+                        finalHolders: "socket[127..254]",
+                        exact: phaseExact };
+                    result.riskFired = riskFired;
+                    result.destructiveWorkAttempted = riskFired;
+                    result.uafAttempted = riskFired;
+                    result.kernelWriteAttempted = riskFired;
+                    if (!phaseExact)
+                        throw new Error("phase-force-aborted-before-hrt");
+
+                    // Do not leave the REPL thread pinned/FIFO while promises
+                    // or readback polling run.  Native restoration is checked
+                    // first, then repeated through the ordinary syscall path.
+                    const nativeMainRestoredNow =
+                        (p.read4(mainRestoreDone.addr) >>> 0) === 1
+                        && readI32(mainRestoreRc) === 0
+                        && readI32(mainRestorePrioRc) === 0
+                        && readI32(mainRestoreCheckRc) === 0
+                        && readI32(mainRestorePrioCheckRc) === 0
+                        && bytesEqual(mainNativeMask, mainSavedMask, 16)
+                        && bytesEqual(mainNativePrio, mainSavedPrio, 4);
+                    const imAff = setAffinity(mainSavedMask);
+                    const imPrio = setPriority(mainSavedPrio);
+                    const imAffRead = getAffinity(mainCheckMask);
+                    const imPrioRead = getPriority(mainCheckPrio);
+                    mainImmediateRestore = { affinity: imAff,
+                        priority: imPrio, affinityRead: imAffRead,
+                        priorityRead: imPrioRead,
+                        nativeReadback: nativeMainRestoredNow,
+                        affinityMatches: imAffRead.rc === 0
+                            && bytesEqual(mainCheckMask,
+                                          mainSavedMask, 16),
+                        priorityMatches: imPrioRead.rc === 0
+                            && bytesEqual(mainCheckPrio,
+                                          mainSavedPrio, 4) };
+                    mainSchedulingRestored = nativeMainRestoredNow
+                        && imAff.rc === 0 && imPrio.rc === 0
+                        && mainImmediateRestore.affinityMatches
+                        && mainImmediateRestore.priorityMatches;
+                    if (!mainSchedulingRestored)
+                        throw new Error("main-immediate-scheduling-restore");
+
+                    workerResult = await waitTask(workerTask, 1000);
+                    if (!workerResult.done)
+                        workerResult = await waitTask(workerTask, 2200);
+                    workerComplete = workerResult.done
+                        && workerResult.value === true
+                        && (p.read4(workerDone.addr) >>> 0) === DONE;
+                    workerSchedulingRestored = workerComplete
+                        && readI32(workerRestoreRc) === 0
+                        && readI32(workerRestorePrioRc) === 0
+                        && readI32(workerRestoreCheckRc) === 0
+                        && readI32(workerRestorePrioCheckRc) === 0
+                        && bytesEqual(workerRestoredMask,
+                                      workerSavedMask, 16)
+                        && bytesEqual(workerRestoredPrio,
+                                      workerSavedPrio, 4);
+                    const preKill = readQword(workerPreKillTsc);
+                    const postKill = readQword(workerPostKillTsc);
+                    const postPoll = readQword(workerPostPollTsc);
+                    const mainPre = readQword(mainPreTsc);
+                    const criticalRet = readQword(mainCriticalReturnTsc);
+                    const mainRet = readQword(mainReturnTsc);
+                    const strictOrder = u64Cmp(preKill, postKill) <= 0
+                        && u64Cmp(postKill, postPoll) <= 0
+                        && u64Cmp(postPoll, mainRet) < 0;
+                    const gateExact = readI32(workerWaitRc) === 1
+                        && readI32(workerCmpRc) === 0
+                        && userEventMatches(workerGateOut, 0,
+                                            GATE_ID, GATE_UDATA);
+                    result.reclaimAttempted = riskFired
+                        && readI32(mainRc) !== RC_SENTINEL;
+                    const canaryOk =
+                        changes.dv.getUint32(nchanges * 0x20, true)
+                            === CANARY0
+                        && changes.dv.getUint32(nchanges * 0x20 + 4, true)
+                            === CANARY1
+                        && changes.dv.getUint32(nchanges * 0x20 + 8, true)
+                            === ((CANARY0 ^ 0xffffffff) >>> 0)
+                        && changes.dv.getUint32(nchanges * 0x20 + 12, true)
+                            === ((CANARY1 ^ 0xffffffff) >>> 0);
+                    transactionExact = mainReturned
+                        && !!knoteCalibration && knoteCalibration.exact
+                        && !!knoteTailState && knoteTailState.exact
+                        && phaseExact
+                        && readI32(mainRc) === 0
+                        && (p.read4(mainPath.addr) >>> 0) === MAIN_SUCCESS
+                        && (p.read4(mainRestoreDone.addr) >>> 0) === 1
+                        && mainSchedulingRestored
+                        && workerComplete && workerSchedulingRestored
+                        && gateExact
+                        && (p.read4(workerEventOk.addr) >>> 0) === EVENT_OK
+                        && (p.read4(workerAbort.addr) >>> 0) === 0
+                        && readI32(workerKillRc) === 0
+                        && readI32(workerPollRc) === 0
+                        && strictOrder && canaryOk;
+                    result.ordering = { exactGate: gateExact,
+                        killRc: readI32(workerKillRc),
+                        predelZeroPollRc: readI32(workerPollRc),
+                        preKill: preKill, postKill: postKill,
+                        postPoll: postPoll, mainPre: mainPre,
+                        criticalReturn: criticalRet,
+                        mainReturn: mainRet,
+                        strict: strictOrder, mainRc: readI32(mainRc),
+                        mainPath: p.read4(mainPath.addr) >>> 0,
+                        phaseExact: phaseExact,
+                        changeBufferCanaryIntact: canaryOk };
+                    if (!transactionExact)
+                        throw new Error("post-fire-ordering-ambiguous");
+
+                    const queryPolls = [];
+                    const seen = { predel: 0, final: 0, user1: 0,
+                        user2: 0, hrt2: 0, unknown: [] };
+                    const firstSeenElapsedMs = { predel: null, final: null,
+                        user1: null, user2: null, hrt2: null,
+                        unknown: null };
+                    const noteFirstSeen = function (kind) {
+                        if (firstSeenElapsedMs[kind] === null)
+                            firstSeenElapsedMs[kind] =
+                                criticalStartedAtMs === null
+                                    ? null
+                                    : Date.now() - criticalStartedAtMs;
+                    };
+                    const queryDeadlineMs = Date.now()
+                        + A5_WITNESS_OBSERVE_MS;
+                    do {
+                        queryOut.u8.fill(0);
+                        queryResult = invoke(function () {
+                            return sc(SYS.kevent, kq, 0, 0,
+                                      queryOut.addr, 8,
+                                      zeroTimeout.addr).i32;
+                        });
+                        queryPolls.push({ returned: queryResult.returned,
+                            rc: queryResult.rc, errno: queryResult.errno,
+                            elapsedMs: criticalStartedAtMs === null
+                                ? null : Date.now() - criticalStartedAtMs });
+                        if (!queryResult.returned || queryResult.rc < 0
+                                || queryResult.rc > 8) {
+                            seen.unknown.push({ queryFailure: queryResult });
+                            break;
+                        }
+                        for (let i = 0; i < queryResult.rc; i++) {
+                            const at = i * 0x20;
+                            if (userEventMatches(queryOut, at,
+                                    PREDEL_ID, PREDEL_UDATA)) {
+                                seen.predel++; noteFirstSeen("predel");
+                                continue;
+                            }
+                            if (userEventMatches(queryOut, at,
+                                    FINAL_ID, FINAL_UDATA)) {
+                                seen.final++; noteFirstSeen("final");
+                                continue;
+                            }
+                            if (userEventMatches(queryOut, at,
+                                    USER1_ID, USER1_UDATA)) {
+                                seen.user1++; noteFirstSeen("user1");
+                                continue;
+                            }
+                            if (userEventMatches(queryOut, at,
+                                    USER2_ID, USER2_UDATA)
+                                    && eventDataIsOne(queryOut, at)) {
+                                seen.user2++; noteFirstSeen("user2");
+                                continue;
+                            }
+                            if (hrtEventMatches(queryOut, at,
+                                    HRT2_ID, HRT2_UDATA)) {
+                                seen.hrt2++; noteFirstSeen("hrt2");
+                                continue;
+                            }
+                            noteFirstSeen("unknown");
+                            seen.unknown.push({
+                                ident: queryOut.dv.getUint32(at, true),
+                                filter: queryOut.dv.getInt16(at + 8, true),
+                                flags: queryOut.dv.getUint16(at + 10, true),
+                                dataLo: queryOut.dv.getUint32(at + 16, true),
+                                dataHi: queryOut.dv.getUint32(at + 20, true),
+                                udataLo: queryOut.dv.getUint32(at + 24, true),
+                                udataHi: queryOut.dv.getUint32(at + 28, true)
+                            });
+                        }
+                        if (seen.unknown.length || seen.user1
+                                || seen.user2 > 1 || seen.hrt2 > 1
+                                || (seen.user2 === 1 && seen.hrt2 === 1))
+                            break;
+                        if (Date.now() < queryDeadlineMs)
+                            await new Promise(function (resolve) {
+                                setTimeout(resolve, 1);
+                            });
+                    } while (Date.now() < queryDeadlineMs);
+                    queryElapsedMs = criticalStartedAtMs === null
+                        ? null : Date.now() - criticalStartedAtMs;
+                    user1Unexpected = seen.user1 !== 0;
+                    user2Witness = seen.user2 === 1;
+                    hrt2Witness = seen.hrt2 === 1;
+                    witnessExact = user2Witness !== hrt2Witness;
+                    const beforeHrt2Deadline = queryElapsedMs !== null
+                        && queryElapsedMs >= 0
+                        && queryElapsedMs
+                            < HRT2_DEADLINE_SECONDS * 1000;
+                    queryExact = queryResult.returned
+                        && seen.predel === 1 && seen.final === 1
+                        && !user1Unexpected
+                        && seen.user2 <= 1 && seen.hrt2 <= 1
+                        && seen.unknown.length === 0
+                        && witnessExact && beforeHrt2Deadline;
+                    result.witness = { user2FixedIncrement: user2Witness,
+                        hrt2EarlyActivation: hrt2Witness,
+                        kind: user2Witness ? "old-callback-entered-before-user2-attach"
+                            : (hrt2Witness
+                                ? "old-task-observed-reused-hrt2-context"
+                                : null),
+                        user1Unexpected: user1Unexpected,
+                        seen: seen, firstSeenElapsedMs: firstSeenElapsedMs,
+                        observeWindowMs: A5_WITNESS_OBSERVE_MS,
+                        polls: queryPolls,
+                        queryElapsedMs: queryElapsedMs,
+                        hrt2DeadlineSeconds: HRT2_DEADLINE_SECONDS,
+                        beforeLegitimateHrt2Deadline: beforeHrt2Deadline,
+                        exact: queryExact };
+                    if (!queryExact)
+                        throw new Error("uaf-witness-query-ambiguous");
+
+                    barrier = invoke(function () {
+                        return sc(SYS.kevent, kq, 0, 0, 0, 0, 0).i32;
+                    });
+                    barrierPassed = barrier.returned && barrier.rc === 0;
+                    if (!barrierPassed)
+                        throw new Error("zero-work-kqueue-barrier");
+                    drainRem.u8.fill(0);
+                    signalDrain = invoke(function () {
+                        return sc(SYS.nanosleep, drainReq.addr,
+                                  drainRem.addr).i32;
+                    });
+                    signalDrainPassed = signalDrain.returned
+                        && (signalDrain.rc === 0
+                            || (signalDrain.rc === -1
+                                && signalDrain.errno === EINTR));
+                    if (!signalDrainPassed)
+                        throw new Error("signal-drain-before-restore");
+                } catch (e) {
+                    stage = (e && e.message) ? e.message : String(e);
+                    result.error = stage;
+                    // A calibration/pre-fire rejection must not strand the
+                    // ten-second worker wait.  Trigger its already-registered
+                    // benign GATE only when no critical HRT path ran.
+                    if (!riskFired && workerTask
+                            && (p.read4(workerDone.addr) >>> 0) !== DONE) {
+                        prefireWorkerRelease = invoke(function () {
+                            return sc(SYS.kevent, kq,
+                                changes.addr.add32(0x20),
+                                1, 0, 0, 0).i32;
+                        });
+                    }
+                } finally {
+                    // Scheduling is always restored when execution returns,
+                    // even if fired kernel state must remain held.
+                    let mainJsRestore = null, mainJsRestorePrio = null;
+                    if (mainTouched) {
+                        mainJsRestore = setAffinity(mainSavedMask);
+                        mainJsRestorePrio = setPriority(mainSavedPrio);
+                        const ar = getAffinity(mainCheckMask);
+                        const pr = getPriority(mainCheckPrio);
+                        mainRestoreReadback = { affinity: ar, priority: pr,
+                            affinityMatches: ar.rc === 0
+                                && bytesEqual(mainCheckMask,
+                                              mainSavedMask, 16),
+                            priorityMatches: pr.rc === 0
+                                && bytesEqual(mainCheckPrio,
+                                              mainSavedPrio, 4) };
+                        const nativeRestored = mainReturned
+                            && (p.read4(mainRestoreDone.addr) >>> 0) === 1
+                            && readI32(mainRestoreRc) === 0
+                            && readI32(mainRestorePrioRc) === 0
+                            && readI32(mainRestoreCheckRc) === 0
+                            && readI32(mainRestorePrioCheckRc) === 0
+                            && bytesEqual(mainNativeMask,
+                                          mainSavedMask, 16)
+                            && bytesEqual(mainNativePrio,
+                                          mainSavedPrio, 4);
+                        mainSchedulingRestored = mainJsRestore.rc === 0
+                            && mainJsRestorePrio.rc === 0
+                            && mainRestoreReadback.affinityMatches
+                            && mainRestoreReadback.priorityMatches
+                            && (!riskFired || nativeRestored);
+                    } else {
+                        mainSchedulingRestored = true;
+                    }
+                    if (workerTask && !workerComplete) {
+                        workerResult = await waitTask(workerTask, 2200);
+                        workerComplete = workerResult.done
+                            && workerResult.value === true
+                            && (p.read4(workerDone.addr) >>> 0) === DONE;
+                    }
+                    if (workerTask)
+                        workerSchedulingRestored = workerComplete
+                            && readI32(workerRestoreRc) === 0
+                            && readI32(workerRestorePrioRc) === 0
+                            && readI32(workerRestoreCheckRc) === 0
+                            && readI32(workerRestorePrioCheckRc) === 0
+                            && bytesEqual(workerRestoredMask,
+                                          workerSavedMask, 16)
+                            && bytesEqual(workerRestoredPrio,
+                                          workerSavedPrio, 4);
+                    else
+                        workerSchedulingRestored = true;
+
+                    if (!riskFired) {
+                        if (!workerTask || workerComplete) {
+                            if (kq >= 0) {
+                                kqClose = invoke(function () {
+                                    return sc(SYS.close, kq).i32;
+                                });
+                                if (kqClose.returned && kqClose.rc === 0)
+                                    kq = -1;
+                            }
+                            if (groomKq >= 0) {
+                                groomKqClose = invoke(function () {
+                                    return sc(SYS.close, groomKq).i32;
+                                });
+                                if (groomKqClose.returned
+                                        && groomKqClose.rc === 0)
+                                    groomKq = -1;
+                            }
+                            if (stockKq >= 0) {
+                                stockKqClose = invoke(function () {
+                                    return sc(SYS.close, stockKq).i32;
+                                });
+                                if (stockKqClose.returned
+                                        && stockKqClose.rc === 0)
+                                    stockKq = -1;
+                            }
+                            socketCleanup = closeBareSockets();
+                            if (installed) {
+                                const hr = invoke(function () {
+                                    return sc(SYS.sigaction, SIGWINCH,
+                                              oldSa.addr, 0).i32;
+                                });
+                                verifySa.u8.fill(0);
+                                const vr = sc(SYS.sigaction, SIGWINCH,
+                                              0, verifySa.addr).i32;
+                                handlerRestored = hr.returned && hr.rc === 0
+                                    && vr === 0
+                                    && bytesEqual(oldSa, verifySa, 0x20);
+                                installed = !handlerRestored;
+                            } else {
+                                handlerRestored = true;
+                            }
+                            const mr = sc(SYS.sigprocmask, 0, 0,
+                                          maskAfter.addr).i32;
+                            maskRestored = mr === 0
+                                && bytesEqual(maskBefore, maskAfter, 0x10);
+                            cleanupVerified = kq < 0 && groomKq < 0
+                                && stockKq < 0
+                                && socketCleanup.closed === sockets.length
+                                && handlerRestored && maskRestored
+                                && mainSchedulingRestored
+                                && workerSchedulingRestored;
+                            if (!cleanupVerified) deferAll();
+                        } else {
+                            hrtPinnedPhaseUnknown = true;
+                            deferAll();
+                        }
+                    } else {
+                        // There is no verified taskq join for the stale HRT
+                        // work item.  Even a complete witness cannot prove it
+                        // safe to detach/free any participating object.
+                        deferAll();
+                    }
+                    if (!mainSchedulingRestored
+                            || !workerSchedulingRestored) {
+                        hrtPinnedPhaseUnknown = true;
+                        result.powerCycleRequired = true;
+                        hrtDeferredState = true;
+                    }
+                    hrtA4TransactionActive = false;
+                }
+
+                const evidencePassed = riskFired && transactionExact
+                    && queryExact && witnessExact
+                    && workerComplete && mainSchedulingRestored
+                    && workerSchedulingRestored
+                    && barrierPassed && signalDrainPassed;
+                result.stage = evidencePassed
+                    ? "uaf-witness-observed-power-cycle-required"
+                    : (stage || "cleanup-or-fired-state-ambiguous");
+                result.uafWitnessObserved = evidencePassed;
+                result.fixedKernelWriteWitnessObserved = evidencePassed
+                    && user2Witness;
+                result.claim = evidencePassed
+                    ? "UAF attribution witness observed; taskq join is unproven, power cycle required; no arbitrary R/W claim"
+                    : "no kernel-write or arbitrary R/W claim";
+                result.reclaimAttempted = riskFired
+                    && readI32(mainRc) !== RC_SENTINEL;
+                result.allocatorPhase = phaseState;
+                result.allocatorReclaimDeterministic = false;
+                result.allocatorReclaimPlanExact = !!phaseState
+                    && phaseState.exact && !!knoteCalibration
+                    && knoteCalibration.exact && !!knoteTailState
+                    && knoteTailState.exact;
+                result.transactionExact = transactionExact;
+                result.queryTransportHealthy = !!result.witness
+                    && result.witness.seen.predel === 1
+                    && result.witness.seen.final === 1
+                    && result.witness.seen.unknown.length === 0
+                    && result.witness.polls.every(function (v) {
+                        return v.returned && v.rc >= 0 && v.rc <= 8;
+                    });
+                result.main = { returned: mainReturned,
+                    rc: readI32(mainRc), path: p.read4(mainPath.addr) >>> 0,
+                    prewarm: prewarm,
+                    requestedScheduling: mainRequested,
+                    immediateRestore: mainImmediateRestore,
+                    restoredReadback: mainRestoreReadback,
+                    schedulingRestored: mainSchedulingRestored };
+                result.nativePlanAudit = planAudit;
+                result.worker = { complete: workerComplete,
+                    waitRc: readI32(workerWaitRc),
+                    compareRc: readI32(workerCmpRc),
+                    killRc: readI32(workerKillRc),
+                    predelPollRc: readI32(workerPollRc),
+                    schedulingRestored: workerSchedulingRestored };
+                result.directedSignalPostAccepted = riskFired
+                    && readI32(workerKillRc) === 0;
+                result.postReturnQuery = queryResult;
+                result.postReturnQueryExact = queryExact;
+                result.zeroWorkBarrier = barrier;
+                result.zeroWorkBarrierPassed = barrierPassed;
+                result.zeroWorkBarrierRole =
+                    "corroborative ordering only; not a taskq join";
+                result.signalDrain = signalDrain;
+                result.signalDrainPassed = signalDrainPassed;
+                result.taskqJoinProven = false;
+                result.cleanup = { targetKqueueClose: kqClose,
+                    groomKqueueClose: groomKqClose,
+                    stockKqueueClose: stockKqClose,
+                    stockSetup: stockSetup,
+                    prefireWorkerRelease: prefireWorkerRelease,
+                    socketCleanup: socketCleanup,
+                    handlerRestored: handlerRestored,
+                    signalMaskRestored: maskRestored,
+                    intentionalRiskHold: riskFired,
+                    complete: cleanupVerified };
+                result.cleanupVerified = cleanupVerified;
+                result.cleanupDeferred = !cleanupVerified;
+                result.handlerHeld = installed;
+                result.powerCycleRequired = riskFired || !cleanupVerified;
+                result.heldKqs = hrtDeferredKqs.slice(0);
+                result.heldFds = hrtDeferredFds.slice(0);
+                result.passed = evidencePassed;
+                return result;
+            };
+            // Safe allocator-phase diagnostic for the malloc-128 zone used by
+            // HRT and a 72-byte IPv6 routing header.  It never creates HRT and
+            // never frees an object concurrently.  Distinct socket RTHDRs are
+            // held while one native, pinned chain records the allocation cost
+            // of every option-25 call; periodic slow refills can therefore be
+            // distinguished from the ordinary fast per-CPU bucket path.
+            const hrtUmaMalloc128RefillProof = function (count, core) {
+                const PROOF = "HRT-UMA-MALLOC128-REFILL-SAFE";
+                const CURRENT_TID = new int64(0xffffffff, 0xffffffff);
+                const AF6 = 28, DGRAM = 2, IP6 = 41;
+                const OPT2292 = 25, RTHDR = 51, TCLASS = 61;
+                const RLEN = 72, CMSG_LEN = 88;
+                const RC_SENTINEL = 0x7f7f7f7f;
+                count = count === undefined ? 512 : (count | 0);
+                core = core === undefined ? 6 : (core | 0);
+                const result = {
+                    proof: PROOF, firmware: key, passed: false,
+                    stage: null, error: null, count: count, core: core,
+                    destructiveWorkAttempted: false,
+                    kernelMemorySafetyRaceAttempted: false,
+                    kernelWriteAttempted: false, uafAttempted: false,
+                    hrtObjectCreated: false, objectsHeldDuringProbe: true,
+                    cleanupVerified: false, powerCycleRequired: false
+                };
+                const reject = function (stage, detail) {
+                    result.stage = stage;
+                    if (detail !== undefined) result.error = detail;
+                    return result;
+                };
+                if (!HRT_A5_SUPPORTED_FW)
+                    return reject("fw13.00-or-fw14.00-only");
+                if (count < 256 || count > 640 || core < 0 || core >= 128)
+                    return reject("arguments");
+                if (hrtA4TransactionActive || hrtPinnedPhaseActive
+                        || hrtA5WaitWindowActive)
+                    return reject("timing-transaction-active");
+                if (hrtPinnedPhaseUnknown || hrtDeferredState
+                        || hrtDeferredKqs.length || hrtDeferredFds.length)
+                    return reject("unsafe-prior-state");
+                const needed = [SYS.socket, SYS.setsockopt, SYS.getsockopt,
+                    SYS.close, SYS.cpuset_getaffinity,
+                    SYS.cpuset_setaffinity, SYS.rtprio_thread];
+                for (let i = 0; i < needed.length; i++)
+                    if (!stubAddr.has(needed[i]))
+                        return reject("syscall-stub", needed[i]);
+
+                const errorFn = libkernelBase.add32(off.k__error);
+                const getErrno = function () {
+                    const ep = callAddr(errorFn);
+                    return p.read4(new int64(ep.lo, ep.hi)) | 0;
+                };
+                const invoke = function (fn) {
+                    try {
+                        const rc = fn() | 0;
+                        return { returned: true, rc: rc,
+                            errno: rc === -1 ? getErrno() : 0 };
+                    } catch (e) {
+                        return { returned: false, rc: -999, errno: -999,
+                            error: (e && e.message) ? e.message : String(e) };
+                    }
+                };
+                const bytesEqual = function (a, b, n) {
+                    for (let i = 0; i < n; i++)
+                        if (a.u8[i] !== b.u8[i]) return false;
+                    return true;
+                };
+                const readI32At = function (a, at) {
+                    return a.dv.getInt32(at, true);
+                };
+                const qwordAt = function (a, at) {
+                    return { lo: a.dv.getUint32(at, true) >>> 0,
+                        hi: a.dv.getUint32(at + 4, true) >>> 0 };
+                };
+                const delta64 = function (after, before) {
+                    let lo = (after.lo - before.lo) >>> 0;
+                    const borrow = (after.lo >>> 0) < (before.lo >>> 0)
+                        ? 1 : 0;
+                    const hi = (after.hi - before.hi - borrow) >>> 0;
+                    if (hi > 0x1fffff) return null;
+                    return hi * 4294967296 + lo;
+                };
+                const median = function (values) {
+                    if (!values.length) return null;
+                    const a = values.slice(0).sort(function (x, y) {
+                        return x - y;
+                    });
+                    const m = a.length >> 1;
+                    return a.length & 1 ? a[m] : (a[m - 1] + a[m]) / 2;
+                };
+                const percentile = function (values, pctl) {
+                    if (!values.length) return null;
+                    const a = values.slice(0).sort(function (x, y) {
+                        return x - y;
+                    });
+                    return a[Math.min(a.length - 1,
+                        Math.max(0, Math.floor((a.length - 1) * pctl)))];
+                };
+
+                const fds = [], closed = [];
+                const savedMask = alloc(0x10), savedPrio = alloc(8);
+                const oneMask = alloc(0x10), workPrio = alloc(8);
+                const checkMask = alloc(0x10), checkPrio = alloc(8);
+                const restoredMask = alloc(0x10), restoredPrio = alloc(8);
+                const finalMask = alloc(0x10), finalPrio = alloc(8);
+                const enterAff = alloc(8), enterPrio = alloc(8);
+                const enterAffCheck = alloc(8), enterPrioCheck = alloc(8);
+                const leaveAff = alloc(8), leavePrio = alloc(8);
+                const leaveAffCheck = alloc(8), leavePrioCheck = alloc(8);
+                const rthdr = alloc(RLEN), cmsg = alloc(CMSG_LEN);
+                const readback = alloc(RLEN), readbackLen = alloc(8);
+                const tclass = alloc(8), times = alloc(count * 16);
+                const rcs = alloc(count * 8);
+                const all = [savedMask, savedPrio, oneMask, workPrio,
+                    checkMask, checkPrio, restoredMask, restoredPrio,
+                    enterAff, enterPrio, enterAffCheck, enterPrioCheck,
+                    leaveAff, leavePrio, leaveAffCheck, leavePrioCheck,
+                    finalMask, finalPrio,
+                    rthdr, cmsg, readback, readbackLen, tclass, times, rcs];
+                for (let i = 0; i < all.length; i++) all[i].u8.fill(0);
+                for (let i = 0; i < count; i++)
+                    rcs.dv.setUint32(i * 8, RC_SENTINEL, true);
+                oneMask.u8[(core / 8) | 0] = 1 << (core & 7);
+                workPrio.dv.setUint16(0, RTP_PRIO_FIFO, true);
+                workPrio.dv.setUint16(2, RTP, true);
+                tclass.dv.setInt32(0, 0, true);
+                rthdr.dv.setUint8(1, 8);
+                rthdr.dv.setUint8(3, 4);
+                for (let o = 8; o + 4 <= RLEN; o += 4)
+                    rthdr.dv.setUint32(o, 0x51525354, true);
+                cmsg.dv.setUint32(0, CMSG_LEN, true);
+                cmsg.dv.setInt32(4, IP6, true);
+                cmsg.dv.setInt32(8, RTHDR, true);
+                cmsg.dv.setUint32(12, 0, true);
+                cmsg.u8.set(rthdr.u8, 16);
+
+                let nativeReturned = false, schedulingRestored = false;
+                let schedulingSaved = false, schedulingTouched = false;
+                let ordinaryRestoreVerified = false;
+                let precreateOk = 0, cleanupCleared = 0, cleanupClosed = 0;
+                let warm = null;
+                try {
+                    let r = invoke(function () {
+                        return sc(SYS.cpuset_getaffinity,
+                            CPU_LEVEL_WHICH, CPU_WHICH_TID, CURRENT_TID,
+                            0x10, savedMask.addr).i32;
+                    });
+                    if (!r.returned || r.rc !== 0)
+                        throw new Error("save-affinity");
+                    r = invoke(function () {
+                        return sc(SYS.rtprio_thread, RTP_LOOKUP,
+                            0, savedPrio.addr).i32;
+                    });
+                    if (!r.returned || r.rc !== 0)
+                        throw new Error("save-priority");
+                    schedulingSaved = true;
+                    if (!(savedMask.u8[(core / 8) | 0]
+                            & (1 << (core & 7))))
+                        throw new Error("core-not-allowed");
+
+                    for (let i = 0; i < count; i++) {
+                        const fd = sc(SYS.socket, AF6, DGRAM, 0).i32;
+                        if (fd < 0) throw new Error("socket-" + i);
+                        fds.push(fd); closed.push(false);
+                    }
+                    // Allocate each socket's ip6_pktopts using a scalar option
+                    // so the measured option-25 call does not also allocate a
+                    // persistent malloc-256 pktopts object.
+                    for (let i = 0; i < fds.length; i++) {
+                        const sr = sc(SYS.setsockopt, fds[i], IP6, TCLASS,
+                            tclass.addr, 4).i32;
+                        if (sr !== 0) throw new Error("tclass-" + i);
+                        precreateOk++;
+                    }
+                    // Warm and validate the mbuf/parser path once.  Its RTHDR
+                    // is cleared before the held-allocation probe starts.
+                    const ws = invoke(function () {
+                        return sc(SYS.setsockopt, fds[0], IP6, OPT2292,
+                            cmsg.addr, CMSG_LEN).i32;
+                    });
+                    readbackLen.dv.setUint32(0, RLEN, true);
+                    const wg = invoke(function () {
+                        return sc(SYS.getsockopt, fds[0], IP6, RTHDR,
+                            readback.addr, readbackLen.addr).i32;
+                    });
+                    const wc = invoke(function () {
+                        return sc(SYS.setsockopt, fds[0], IP6, RTHDR,
+                            0, 0).i32;
+                    });
+                    warm = { set: ws, get: wg, clear: wc,
+                        exact: ws.rc === 0 && wg.rc === 0 && wc.rc === 0
+                            && readbackLen.dv.getUint32(0, true) === RLEN
+                            && bytesEqual(readback, rthdr, RLEN) };
+                    if (!warm.exact) throw new Error("option25-warm-gate");
+
+                    const ctx = makeCtx("hrt-uma128-refill-safe", 0x40000);
+                    if (!ctx) throw new Error("context");
+                    const T = { cpuid: g(0x4af150),
+                    rdtsc: libkernelBase.add32(HRT_A5_TIMING_RVAS.rdtsc),
+                        ret: g(off.wk_POP_RAX_RET).add32(1) };
+                    const bytesAt = function (addr, expected) {
+                        try {
+                            for (let i = 0; i < expected.length; i++)
+                                if ((p.read1(addr.add32(i)) & 0xff)
+                                        !== expected[i])
+                                    return false;
+                            return true;
+                        } catch (_) { return false; }
+                    };
+                    const cpuidBytes = [0x53,0x89,0xf1,0x89,0xf8,0x0f,
+                        0xa2,0x89,0xc9,0x48,0xc1,0xe2,0x20,0x48,0xc1,
+                        0xe3,0x20,0x89,0xc0,0x48,0x09,0xca,0x48,0x09,
+                        0xd8,0x5b,0xc3];
+                    const rdtscBytes = [0x0f,0x31,0x89,0xc0,0x48,0xc1,
+                        0xe2,0x20,0x48,0x09,0xd0,0xc3];
+                    if (!bytesAt(T.cpuid, cpuidBytes)
+                            || !bytesAt(T.rdtsc, rdtscBytes)
+                            || (p.read1(T.ret) & 0xff) !== 0xc3)
+                        throw new Error("native-byte-gate");
+                    const appendTsc = function (b, dst) {
+                        return b.args([0, 0]).call(T.cpuid)
+                            .rawRepeat(T.ret, 1).call(T.rdtsc)
+                            .saveRax(dst);
+                    };
+                    const enterRc = { setAffinity: enterAff,
+                        setPriority: enterPrio,
+                        checkAffinity: enterAffCheck,
+                        checkPriority: enterPrioCheck };
+                    const leaveRc = { restoreAffinity: leaveAff,
+                        restorePriority: leavePrio,
+                        checkAffinity: leaveAffCheck,
+                        checkPriority: leavePrioCheck };
+                    let b = appendHrtNativeScheduleEnter(chain(ctx),
+                        CURRENT_TID, oneMask, workPrio, enterRc,
+                        checkMask, checkPrio);
+                    for (let i = 0; i < count; i++) {
+                        b = appendTsc(b, times.addr.add32(i * 16))
+                            .args([fds[i], IP6, OPT2292,
+                                cmsg.addr, CMSG_LEN])
+                            .call(stubAddr.get(SYS.setsockopt))
+                            .saveRax(rcs.addr.add32(i * 8));
+                        b = appendTsc(b, times.addr.add32(i * 16 + 8));
+                    }
+                    b = appendHrtNativeScheduleLeave(b, CURRENT_TID,
+                        savedMask, savedPrio, leaveRc,
+                        restoredMask, restoredPrio).end();
+                    schedulingTouched = true;
+                    fireCtx(ctx, b.insts, b.targetIdx);
+                    nativeReturned = true;
+                    schedulingRestored = readI32At(enterAff, 0) === 0
+                        && readI32At(enterPrio, 0) === 0
+                        && readI32At(enterAffCheck, 0) === 0
+                        && readI32At(enterPrioCheck, 0) === 0
+                        && readI32At(leaveAff, 0) === 0
+                        && readI32At(leavePrio, 0) === 0
+                        && readI32At(leaveAffCheck, 0) === 0
+                        && readI32At(leavePrioCheck, 0) === 0
+                        && bytesEqual(checkMask, oneMask, 0x10)
+                        && bytesEqual(checkPrio, workPrio, 4)
+                        && bytesEqual(restoredMask, savedMask, 0x10)
+                        && bytesEqual(restoredPrio, savedPrio, 4);
+                    if (!schedulingRestored)
+                        throw new Error("native-scheduling");
+
+                    const deltas = [], badRc = [], unordered = [];
+                    for (let i = 0; i < count; i++) {
+                        const before = qwordAt(times, i * 16);
+                        const after = qwordAt(times, i * 16 + 8);
+                        const d = delta64(after, before);
+                        if (d === null) unordered.push(i);
+                        deltas.push(d);
+                        const rc = readI32At(rcs, i * 8);
+                        if (rc !== 0) badRc.push({ index: i, rc: rc });
+                    }
+                    const finite = deltas.filter(function (v) {
+                        return Number.isFinite(v);
+                    });
+                    const ranked = deltas.map(function (v, i) {
+                        return { index: i, cycles: v };
+                    }).filter(function (x) {
+                        return Number.isFinite(x.cycles);
+                    }).sort(function (a, b) {
+                        return b.cycles - a.cycles;
+                    }).slice(0, 48);
+                    const byIndex = ranked.slice(0).sort(function (a, b) {
+                        return a.index - b.index;
+                    });
+                    const gaps = [];
+                    for (let i = 1; i < byIndex.length; i++)
+                        gaps.push(byIndex[i].index - byIndex[i - 1].index);
+                    result.nativeReturned = nativeReturned;
+                    result.schedulingRestored = schedulingRestored;
+                    result.precreateOk = precreateOk;
+                    result.warm = warm;
+                    result.callsOk = count - badRc.length;
+                    result.badRc = badRc.slice(0, 8);
+                    result.unordered = unordered.slice(0, 8);
+                    result.timingCycles = { median: median(finite),
+                        p90: percentile(finite, 0.90),
+                        p99: percentile(finite, 0.99),
+                        max: finite.length ? Math.max.apply(null, finite) : null,
+                        top: ranked, adjacentTopGaps: gaps,
+                        all: deltas,
+                        last256: deltas.slice(Math.max(0,
+                            deltas.length - 256)) };
+                    result.passed = nativeReturned && schedulingRestored
+                        && precreateOk === count && warm.exact
+                        && badRc.length === 0 && unordered.length === 0;
+                    result.stage = result.passed
+                        ? "held-allocation-timing-captured"
+                        : "probe-invariant";
+                } catch (e) {
+                    result.stage = result.stage || "exception";
+                    result.error = (e && e.message) ? e.message : String(e);
+                } finally {
+                    // Idempotent ordinary-path restoration after the native
+                    // restoration, then release all held RTHDRs and sockets.
+                    if (schedulingSaved) {
+                        try {
+                            const ra = sc(SYS.cpuset_setaffinity,
+                                CPU_LEVEL_WHICH, CPU_WHICH_TID, CURRENT_TID,
+                                0x10, savedMask.addr).i32;
+                            const rp = sc(SYS.rtprio_thread, RTP_SET, 0,
+                                savedPrio.addr).i32;
+                            const ga = sc(SYS.cpuset_getaffinity,
+                                CPU_LEVEL_WHICH, CPU_WHICH_TID, CURRENT_TID,
+                                0x10, finalMask.addr).i32;
+                            const gp = sc(SYS.rtprio_thread, RTP_LOOKUP, 0,
+                                finalPrio.addr).i32;
+                            ordinaryRestoreVerified = ra === 0 && rp === 0
+                                && ga === 0 && gp === 0
+                                && bytesEqual(finalMask, savedMask, 0x10)
+                                && bytesEqual(finalPrio, savedPrio, 4);
+                        } catch (_) {}
+                    }
+                    for (let i = 0; i < fds.length; i++) {
+                        try {
+                            if (sc(SYS.setsockopt, fds[i], IP6, RTHDR,
+                                    0, 0).i32 === 0) cleanupCleared++;
+                        } catch (_) {}
+                        try {
+                            if (sc(SYS.close, fds[i]).i32 === 0) {
+                                cleanupClosed++; closed[i] = true;
+                            }
+                        } catch (_) {}
+                    }
+                }
+                result.cleanup = { total: fds.length,
+                    rthdrCleared: cleanupCleared, closed: cleanupClosed,
+                    schedulingSaved: schedulingSaved,
+                    schedulingTouched: schedulingTouched,
+                    nativeRestoreVerified: schedulingRestored,
+                    ordinaryRestoreVerified: ordinaryRestoreVerified };
+                result.cleanupVerified = cleanupClosed === fds.length
+                    && (!schedulingTouched || ordinaryRestoreVerified);
+                result.powerCycleRequired = !result.cleanupVerified;
+                result.passed = result.passed && result.cleanupVerified;
+                if (!result.passed && !result.error)
+                    result.error = result.stage;
+                return result;
+            };
+            const hrtPinnedWorkerPhaseProof = async function (count, core,
+                                                               leadCalls,
+                                                               trials) {
+                const CLOCK_MONOTONIC = 4;
+                const CURRENT_TID = new int64(0xffffffff, 0xffffffff);
+                const TARGET_DELTA_NS = 7000;
+                // Pace is intentionally early.  Absolute serialized-TSC gates
+                // in A4, not getpid duration, select the DELETE window.
+                count = count === undefined
+                    ? HRT_PHASE_DEFAULT_RELEASE_COUNT : (count | 0);
+                core = core === undefined ? 6 : (core | 0);
+                leadCalls = leadCalls === undefined ? 0 : (leadCalls | 0);
+                trials = trials === undefined ? 7 : (trials | 0);
+                if (hrtPinnedPhaseActive || hrtA4TransactionActive
+                        || hrtPinnedPhaseUnknown)
+                    return { proof: "HRT-PINNED-WORKER-PHASE-SAFE",
+                             passed: false,
+                             stage: hrtPinnedPhaseUnknown
+                                ? "prior-worker-task-unknown"
+                                : "already-running",
+                             pageReloadRequired: hrtPinnedPhaseUnknown };
+                if (hrtDeferredState || hrtDeferredKqs.length)
+                    return { proof: "HRT-PINNED-WORKER-PHASE-SAFE",
+                             passed: false, stage: "deferred-state-present",
+                             powerCycleRequired: true };
+                if (!workerWired || !rpc || !G.POP_R9_RET)
+                    return { proof: "HRT-PINNED-WORKER-PHASE-SAFE",
+                             passed: false, stage: "worker-or-gadget" };
+                if (count < 200 || count > 740 || core < 0 || core >= 128
+                        || leadCalls < 0 || leadCalls > count
+                        || trials < 1 || trials > 9)
+                    return { proof: "HRT-PINNED-WORKER-PHASE-SAFE",
+                             passed: false, stage: "arguments", count: count,
+                             core: core, leadCalls: leadCalls, trials: trials };
+                if (!stubAddr.has(SYS.evf_create)
+                        || !stubAddr.has(SYS.evf_delete)
+                        || !stubAddr.has(SYS.evf_wait)
+                        || !stubAddr.has(SYS.evf_set)
+                        || !stubAddr.has(SYS.evf_clear))
+                    return { proof: "HRT-PINNED-WORKER-PHASE-SAFE",
+                             passed: false, stage: "evf-syscall-stub" };
+                const postGoCmpTarget = hrtVerifiedMemcmpTarget();
+                if (!postGoCmpTarget)
+                    return { proof: "HRT-PINNED-WORKER-PHASE-SAFE",
+                             passed: false, stage: "memcmp-signature" };
+
+                hrtVerifiedPhase = null;
+                hrtVerifiedA4DispatchGuard = null;
+                const errorFn = libkernelBase.add32(off.k__error);
+                const getErrno = function () {
+                    const ep = callAddr(errorFn);
+                    return p.read4(new int64(ep.lo, ep.hi)) | 0;
+                };
+                const invoke = function (fn) {
+                    try {
+                        const rc = fn() | 0;
+                        return { returned: true, rc: rc,
+                                 errno: rc === -1 ? getErrno() : 0 };
+                    } catch (e) {
+                        return { returned: false, rc: -999, errno: -999,
+                                 error: (e && e.message)
+                                     ? e.message : String(e) };
+                    }
+                };
+                const bytesEqual = function (a, b, n) {
+                    for (let i = 0; i < n; i++)
+                        if (a.u8[i] !== b.u8[i]) return false;
+                    return true;
+                };
+                const bytesHex = function (a, n) {
+                    let s = "";
+                    for (let i = 0; i < n; i++)
+                        s += (a.u8[i] < 16 ? "0" : "")
+                            + a.u8[i].toString(16);
+                    return s;
+                };
+                const readI32 = function (a) {
+                    try { return a.dv.getInt32(0, true); }
+                    catch (_) { return -999; }
+                };
+                const readNs = function (a) {
+                    try {
+                        const lo = a.dv.getUint32(0, true) >>> 0;
+                        const hi = a.dv.getInt32(4, true);
+                        const ns = a.dv.getUint32(8, true) >>> 0;
+                        if (hi < 0 || ns >= 1000000000) return NaN;
+                        return (hi * 4294967296 + lo) * 1000000000 + ns;
+                    } catch (_) { return NaN; }
+                };
+                const waitTask = async function (task, ms) {
+                    let done = false, value = null;
+                    await Promise.race([
+                        Promise.resolve(task).then(function (v) {
+                            done = true; value = v;
+                        }, function (e) {
+                            done = true; value = { error: String(e) };
+                        }),
+                        new Promise(function (resolve) {
+                            setTimeout(resolve, ms);
+                        })
+                    ]);
+                    return { done: done, value: value };
+                };
+                const triggerPrepared = function (ctx) {
+                    cellCorrupted = true;
+                    try {
+                        p.write8(mainPivotAddr, ctx.S);
+                        Math.expm1(mainPivotObj);
+                    } finally {
+                        p.write8(mainPivotAddr, mainSavedCell);
+                        cellCorrupted = false;
+                    }
+                };
+
+                const mainSavedMask = alloc(0x10);
+                const mainOneMask = alloc(0x10);
+                const mainCheckMask = alloc(0x10);
+                const mainNativeWorkMask = alloc(0x10);
+                const mainNativeRestoredMask = alloc(0x10);
+                const mainSavedPrio = alloc(8), mainWorkPrio = alloc(8);
+                const mainCheckPrio = alloc(8);
+                const mainNativeWorkPrio = alloc(8);
+                const mainNativeRestoredPrio = alloc(8);
+                const workerSavedMask = alloc(0x10);
+                const workerOneMask = alloc(0x10);
+                const workerCheckMask = alloc(0x10);
+                const workerRestoredMask = alloc(0x10);
+                const workerSavedPrio = alloc(8);
+                const workerWorkPrio = alloc(8);
+                const workerCheckPrio = alloc(8);
+                const workerRestoredPrio = alloc(8);
+                const workerReadRc = alloc(8), workerPinRc = alloc(8);
+                const workerPinCheckRc = alloc(8), workerRestoreRc = alloc(8);
+                const workerRestoreCheckRc = alloc(8);
+                const workerReadPrioRc = alloc(8), workerPinPrioRc = alloc(8);
+                const workerPinPrioCheckRc = alloc(8);
+                const workerRestorePrioRc = alloc(8);
+                const workerRestorePrioCheckRc = alloc(8);
+                const workerReadDone = alloc(8), workerPinDone = alloc(8);
+                const workerRestoreDone = alloc(8);
+                const nativeReady = alloc(8), workerDoneWord = alloc(8);
+                const workerPostGo = alloc(8), postGoZero = alloc(8);
+                const mainPostGoCmp = alloc(8), finalPostGoCmp = alloc(8);
+                const evfName = alloc(0x10), evfOutPattern = alloc(8);
+                const handoffEvfName = alloc(0x10);
+                const waitRc = alloc(8);
+                const evfSetRc = alloc(8);
+                const handoffOutPattern = alloc(8);
+                const handoffTimeoutUsec = alloc(4);
+                const handoffWaitRc = alloc(8), handoffSetRc = alloc(8);
+                const mainT1 = alloc(0x10), mainT2 = alloc(0x10);
+                const workerTs = alloc(0x10);
+                const mainClockRc = [alloc(8), alloc(8)];
+                const workerClockRc = alloc(8), nativeAffRc = alloc(8);
+                const nativePrioRc = alloc(8), nativeAffCheckRc = alloc(8);
+                const nativePrioCheckRc = alloc(8);
+                const mainSetAffRc = alloc(8), mainSetPrioRc = alloc(8);
+                const mainSetAffCheckRc = alloc(8);
+                const mainSetPrioCheckRc = alloc(8), sink = alloc(8);
+                const all = [mainSavedMask, mainOneMask, mainCheckMask,
+                    mainNativeWorkMask, mainNativeRestoredMask,
+                    mainSavedPrio, mainWorkPrio, mainCheckPrio,
+                    mainNativeWorkPrio, mainNativeRestoredPrio,
+                    workerSavedMask, workerOneMask, workerCheckMask,
+                    workerRestoredMask, workerSavedPrio, workerWorkPrio,
+                    workerCheckPrio, workerRestoredPrio,
+                    workerReadRc, workerPinRc, workerPinCheckRc,
+                    workerRestoreRc, workerRestoreCheckRc,
+                    workerReadPrioRc, workerPinPrioRc,
+                    workerPinPrioCheckRc, workerRestorePrioRc,
+                    workerRestorePrioCheckRc,
+                    workerReadDone, workerPinDone, workerRestoreDone,
+                    nativeReady, workerDoneWord, workerPostGo, postGoZero,
+                    mainPostGoCmp, evfName, evfOutPattern,
+                    handoffEvfName,
+                    waitRc, evfSetRc, handoffOutPattern,
+                    handoffTimeoutUsec, handoffWaitRc, handoffSetRc,
+                    mainT1, mainT2, workerTs,
+                    workerClockRc, nativeAffRc, nativePrioRc,
+                    nativeAffCheckRc, nativePrioCheckRc, mainSetAffRc,
+                    mainSetPrioRc, mainSetAffCheckRc,
+                    mainSetPrioCheckRc, sink]
+                    .concat(mainClockRc);
+                for (let i = 0; i < all.length; i++) all[i].u8.fill(0);
+                const sentinel = function (a) {
+                    a.dv.setUint32(0, 0x7f7f7f7f, true);
+                };
+                [workerReadRc, workerPinRc, workerPinCheckRc,
+                 workerRestoreRc, workerRestoreCheckRc,
+                 workerReadPrioRc, workerPinPrioRc,
+                 workerPinPrioCheckRc, workerRestorePrioRc,
+                 workerRestorePrioCheckRc, waitRc, evfSetRc, mainPostGoCmp,
+                 handoffWaitRc, handoffSetRc, nativeAffRc,
+                 nativePrioRc, nativeAffCheckRc, nativePrioCheckRc,
+                 mainSetAffRc, mainSetPrioRc, mainSetAffCheckRc,
+                 mainSetPrioCheckRc].forEach(sentinel);
+
+                handoffTimeoutUsec.dv.setUint32(
+                    0, HRT_EVF_WAIT_TIMEOUT_US, true);
+
+                const getAffinity = function (dst) {
+                    dst.u8.fill(0);
+                    return invoke(function () {
+                        return sc(SYS.cpuset_getaffinity,
+                            CPU_LEVEL_WHICH, CPU_WHICH_TID, CURRENT_TID,
+                            0x10, dst.addr).i32;
+                    });
+                };
+                const setAffinity = function (src) {
+                    return invoke(function () {
+                        return sc(SYS.cpuset_setaffinity,
+                            CPU_LEVEL_WHICH, CPU_WHICH_TID, CURRENT_TID,
+                            0x10, src.addr).i32;
+                    });
+                };
+                const getPriority = function (dst) {
+                    dst.u8.fill(0);
+                    return invoke(function () {
+                        return sc(SYS.rtprio_thread, RTP_LOOKUP,
+                                  0, dst.addr).i32;
+                    });
+                };
+                const setPriority = function (src) {
+                    return invoke(function () {
+                        return sc(SYS.rtprio_thread, RTP_SET,
+                                  0, src.addr).i32;
+                    });
+                };
+                const verifyMain = function (mask, prio) {
+                    const ar = getAffinity(mainCheckMask);
+                    const pr = getPriority(mainCheckPrio);
+                    return { affinity: ar, priority: pr,
+                        affinityMatches: ar.rc === 0
+                            && bytesEqual(mainCheckMask, mask, 16),
+                        priorityMatches: pr.rc === 0
+                            && bytesEqual(mainCheckPrio, prio, 4),
+                        mask: bytesHex(mainCheckMask, 16),
+                        rtprio: bytesHex(mainCheckPrio, 4) };
+                };
+
+                let stage = null, operationError = null;
+                let mainSavedValid = false, mainSchedulingRestored = false;
+                let mainRestoreAffinity = null, mainRestorePriority = null;
+                let mainRestoredReadback = null;
+                let workerCore = -1, workerSavedValid = false;
+                let workerTaskDispatched = false, workerTaskKnownDone = false;
+                let workerPinned = false;
+                let workerSchedulingRestored = false;
+                let workerReadResult = null, workerReadTask = null;
+                let workerTaskResult = null;
+                let currentSync = null;
+                let workerReadCtx = null, phaseWorkerCtx = null;
+                let phaseMainCtx = null;
+                let evf = -1, handoffEvf = -1;
+                let evfDeleteResult = null, handoffEvfDeleteResult = null;
+                const samples = [];
+                hrtPinnedPhaseActive = true;
+                hrtA4TransactionActive = true;
+                try {
+                    const ma = getAffinity(mainSavedMask);
+                    const mp = getPriority(mainSavedPrio);
+                    mainSavedValid = ma.rc === 0 && mp.rc === 0;
+                    if (!mainSavedValid) {
+                        stage = "save-main-scheduling";
+                        throw new Error(stage);
+                    }
+                    const coreAllowed = !!(mainSavedMask.u8[(core / 8) | 0]
+                                           & (1 << (core & 7)));
+                    if (!coreAllowed) {
+                        stage = "main-core-not-allowed";
+                        throw new Error(stage);
+                    }
+                    mainOneMask.u8[(core / 8) | 0] = 1 << (core & 7);
+                    mainWorkPrio.dv.setUint16(0, RTP_PRIO_FIFO, true);
+                    mainWorkPrio.dv.setUint16(2, RTP, true);
+                    workerWorkPrio.dv.setUint16(0, RTP_PRIO_FIFO, true);
+                    workerWorkPrio.dv.setUint16(2, HRT_WORKER_RTP, true);
+
+                    workerReadCtx = makeCtx("hrt-phase-worker-aff-read", 0x4000);
+                    if (!workerReadCtx) throw new Error("worker-read-context");
+                    let rb = chain(workerReadCtx)
+                        .args([CPU_LEVEL_WHICH, CPU_WHICH_TID, CURRENT_TID,
+                               0x10, workerSavedMask.addr])
+                        .call(stubAddr.get(SYS.cpuset_getaffinity))
+                        .saveRax(workerReadRc.addr)
+                        .args([RTP_LOOKUP, 0, workerSavedPrio.addr])
+                        .call(stubAddr.get(SYS.rtprio_thread))
+                        .saveRax(workerReadPrioRc.addr)
+                        .store(workerReadDone.addr, 1).end();
+                    layout(workerReadCtx, rb.insts, rb.targetIdx);
+                    workerReadTask = rpc("fire", workerReadCtx.S.low,
+                                         workerReadCtx.S.hi);
+                    workerReadResult = await waitTask(workerReadTask, 1000);
+                    if (!workerReadResult.done)
+                        workerReadResult = await waitTask(workerReadTask, 2200);
+                    if (!workerReadResult.done) {
+                        // Completion is unknowable.  Do not queue another RPC
+                        // on this Worker until WebProcess teardown.
+                        hrtPinnedPhaseUnknown = true;
+                        stage = "worker-scheduling-read-unknown";
+                        throw new Error(stage);
+                    }
+                    workerSavedValid = workerReadResult.done
+                        && (p.read4(workerReadDone.addr) >>> 0) === 1
+                        && readI32(workerReadRc) === 0
+                        && readI32(workerReadPrioRc) === 0;
+                    if (!workerSavedValid) {
+                        stage = "read-worker-affinity";
+                        throw new Error(stage);
+                    }
+                    workerCore = core;
+                    if (!(workerSavedMask.u8[(core / 8) | 0]
+                            & (1 << (core & 7)))) {
+                        stage = "worker-core-not-allowed";
+                        throw new Error(stage);
+                    }
+                    workerOneMask.u8[(workerCore / 8) | 0]
+                        = 1 << (workerCore & 7);
+
+                    phaseWorkerCtx = makeCtx("hrt-phase-worker", 0x4000);
+                    phaseMainCtx = makeCtx("hrt-phase-main", 0x10000);
+                    if (!phaseWorkerCtx || !phaseMainCtx)
+                        throw new Error("phase-context");
+                    evf = sc(SYS.evf_create, evfName.addr, 0, 0).i32;
+                    if (evf < 0) {
+                        stage = "evf-create";
+                        throw new Error(stage);
+                    }
+                    handoffEvf = sc(SYS.evf_create,
+                                    handoffEvfName.addr, 0, 0).i32;
+                    if (handoffEvf < 0) {
+                        stage = "handoff-evf-create";
+                        throw new Error(stage);
+                    }
+                    const waitGate = { id: evf,
+                        outPattern: evfOutPattern,
+                        timeoutUsec: null,
+                        rc: waitRc, setRc: evfSetRc };
+                    const handoffGate = { id: handoffEvf,
+                        outPattern: handoffOutPattern,
+                        timeoutUsec: handoffTimeoutUsec,
+                        rc: handoffWaitRc, setRc: handoffSetRc };
+                    const workerEnterRc = {
+                        setAffinity: workerPinRc,
+                        setPriority: workerPinPrioRc,
+                        checkAffinity: workerPinCheckRc,
+                        checkPriority: workerPinPrioCheckRc
+                    };
+                    const workerLeaveRc = {
+                        restoreAffinity: workerRestoreRc,
+                        restorePriority: workerRestorePrioRc,
+                        checkAffinity: workerRestoreCheckRc,
+                        checkPriority: workerRestorePrioCheckRc
+                    };
+                    const mainLeaveRc = {
+                        restoreAffinity: nativeAffRc,
+                        restorePriority: nativePrioRc,
+                        checkAffinity: nativeAffCheckRc,
+                        checkPriority: nativePrioCheckRc
+                    };
+
+                    let wb = appendHrtWorkerNativePrefix(
+                        chain(phaseWorkerCtx), CURRENT_TID, workerOneMask,
+                        workerWorkPrio, workerEnterRc, workerCheckMask,
+                        workerCheckPrio, workerPinDone, nativeReady,
+                        waitGate, sink)
+                        .store(workerPostGo.addr, 1)
+                        .rawRepeat(G.POP_RAX_RET.add32(1), 1)
+                        .args([CLOCK_MONOTONIC, workerTs.addr])
+                        .call(stubAddr.get(SYS.clock_gettime))
+                        .saveRax(workerClockRc.addr)
+                        .args([handoffGate.id, 1])
+                        .call(stubAddr.get(SYS.evf_set))
+                        .saveRax(handoffGate.setRc.addr);
+                    wb = appendHrtNativeScheduleLeave(wb, CURRENT_TID,
+                        workerSavedMask, workerSavedPrio, workerLeaveRc,
+                        workerRestoredMask, workerRestoredPrio)
+                        .store(workerRestoreDone.addr, 1)
+                        .store(workerDoneWord.addr, 1);
+                    const wd = wb.end();
+                    layout(phaseWorkerCtx, wd.insts, wd.targetIdx);
+
+                    let mb = chain(phaseMainCtx)
+                        .args([CLOCK_MONOTONIC, mainT1.addr])
+                        .call(stubAddr.get(SYS.clock_gettime))
+                        .saveRax(mainClockRc[0].addr);
+                    mb = appendHrtPacingAndRelease(mb, count, leadCalls,
+                                                   waitGate, sink);
+                    mb = mb.args([CLOCK_MONOTONIC, mainT2.addr])
+                        .call(stubAddr.get(SYS.clock_gettime))
+                        .saveRax(mainClockRc[1].addr)
+                        .args([workerPostGo.addr, postGoZero.addr, 8])
+                        .call(postGoCmpTarget)
+                        .saveRax(mainPostGoCmp.addr)
+                        .args([handoffGate.id, 1, HRT_EVF_WAIT_FLAGS,
+                               handoffGate.outPattern.addr,
+                               handoffGate.timeoutUsec.addr])
+                        .call(stubAddr.get(SYS.evf_wait))
+                        .saveRax(handoffGate.rc.addr);
+                    mb = appendHrtNativeScheduleLeave(mb, CURRENT_TID,
+                        mainSavedMask, mainSavedPrio, mainLeaveRc,
+                        mainNativeRestoredMask, mainNativeRestoredPrio);
+                    const md = mb.end();
+                    layout(phaseMainCtx, md.insts, md.targetIdx);
+
+                    for (let trial = 0; trial < trials; trial++) {
+                        if (trial > 0 && (currentSync !== null
+                                || !workerTaskKnownDone
+                                || !workerSchedulingRestored
+                                || !mainSchedulingRestored)) {
+                            stage = "prior-trial-incomplete-" + trial;
+                            throw new Error(stage);
+                        }
+                        workerTaskKnownDone = false;
+                        workerSchedulingRestored = false;
+                        workerPinned = false;
+                        mainSchedulingRestored = false;
+                        // A returned native pivot may leave scratch frame/stack
+                        // state changed even though the instruction words are
+                        // logically reusable.  Re-lay out both prepared chains
+                        // before every dispatch.  This is entirely preflight:
+                        // no thread is pinned and no timing sample has started.
+                        layout(phaseWorkerCtx, wd.insts, wd.targetIdx);
+                        layout(phaseMainCtx, md.insts, md.targetIdx);
+                        // The bounded handoff wait copies its remaining
+                        // timeout back out; restore it for every trial.
+                        handoffTimeoutUsec.dv.setUint32(
+                            0, HRT_EVF_WAIT_TIMEOUT_US, true);
+                        nativeReady.u8.fill(0);
+                        workerPostGo.u8.fill(0); postGoZero.u8.fill(0);
+                        workerDoneWord.u8.fill(0); mainT1.u8.fill(0);
+                        mainT2.u8.fill(0); workerTs.u8.fill(0);
+                        workerPinDone.u8.fill(0);
+                        workerRestoreDone.u8.fill(0);
+                        workerCheckMask.u8.fill(0);
+                        workerCheckPrio.u8.fill(0);
+                        workerRestoredMask.u8.fill(0);
+                        workerRestoredPrio.u8.fill(0);
+                        mainNativeWorkMask.u8.fill(0);
+                        mainNativeWorkPrio.u8.fill(0);
+                        mainNativeRestoredMask.u8.fill(0);
+                        mainNativeRestoredPrio.u8.fill(0);
+                        evfOutPattern.u8.fill(0);
+                        handoffOutPattern.u8.fill(0);
+                        mainClockRc.forEach(sentinel); sentinel(workerClockRc);
+                        [waitRc, evfSetRc, handoffWaitRc, handoffSetRc,
+                         mainPostGoCmp,
+                         nativeAffRc, nativePrioRc,
+                         nativeAffCheckRc, nativePrioCheckRc,
+                         mainSetAffRc, mainSetPrioRc,
+                         mainSetAffCheckRc, mainSetPrioCheckRc,
+                         workerPinRc, workerPinPrioRc,
+                         workerPinCheckRc, workerPinPrioCheckRc,
+                         workerRestoreRc, workerRestorePrioRc,
+                         workerRestoreCheckRc,
+                         workerRestorePrioCheckRc].forEach(sentinel);
+                        const clearRc = sc(SYS.evf_clear, evf, 0).i32;
+                        if (clearRc !== 0) {
+                            stage = "evf-clear";
+                            throw new Error(stage);
+                        }
+                        const handoffClearRc = sc(
+                            SYS.evf_clear, handoffEvf, 0).i32;
+                        if (handoffClearRc !== 0) {
+                            stage = "handoff-evf-clear";
+                            throw new Error(stage);
+                        }
+
+                        currentSync = rpc("fire", phaseWorkerCtx.S.low,
+                                          phaseWorkerCtx.S.hi);
+                        workerTaskDispatched = true;
+                        const readyDeadline = Date.now()
+                            + HRT_WORKER_READY_TIMEOUT_MS;
+                        while (Date.now() < readyDeadline
+                                && (p.read4(nativeReady.addr) >>> 0) !== 1) {}
+                        workerPinned = (p.read4(nativeReady.addr) >>> 0) === 1
+                            && (p.read4(workerPinDone.addr) >>> 0) === 1
+                            && readI32(workerPinRc) === 0
+                            && readI32(workerPinPrioRc) === 0
+                            && readI32(workerPinCheckRc) === 0
+                            && readI32(workerPinPrioCheckRc) === 0
+                            && bytesEqual(workerCheckMask,
+                                          workerOneMask, 16)
+                            && bytesEqual(workerCheckPrio,
+                                          workerWorkPrio, 4);
+                        if (!workerPinned) {
+                            // Release a late/failed waiter without starting a
+                            // second Worker RPC.  The event bit is persistent.
+                            stage = "worker-native-not-ready";
+                            throw new Error(stage);
+                        }
+                        if (readI32(waitRc) !== 0x7f7f7f7f
+                                || (p.read4(workerDoneWord.addr) >>> 0) !== 0) {
+                            // evf_wait already timed out/failed.  The suffix
+                            // runs unconditionally in this ROP stream, so the
+                            // paired main transaction must not be started.
+                            stage = "worker-event-wait-ended-before-trigger";
+                            throw new Error(stage);
+                        }
+                        // Fail closed: enter and read back main scheduling on
+                        // this JS thread before the synchronous native pivot.
+                        // The Worker is still parked on the start EVF.
+                        const msa = setAffinity(mainOneMask);
+                        mainSetAffRc.dv.setInt32(0, msa.rc, true);
+                        if (!msa.returned || msa.rc !== 0) {
+                            stage = "main-preflight-set-affinity";
+                            throw new Error(stage);
+                        }
+                        const msp = setPriority(mainWorkPrio);
+                        mainSetPrioRc.dv.setInt32(0, msp.rc, true);
+                        if (!msp.returned || msp.rc !== 0) {
+                            stage = "main-preflight-set-priority";
+                            throw new Error(stage);
+                        }
+                        const mca = getAffinity(mainNativeWorkMask);
+                        mainSetAffCheckRc.dv.setInt32(0, mca.rc, true);
+                        const mcp = getPriority(mainNativeWorkPrio);
+                        mainSetPrioCheckRc.dv.setInt32(0, mcp.rc, true);
+                        if (!mca.returned || mca.rc !== 0
+                                || !mcp.returned || mcp.rc !== 0
+                                || !bytesEqual(mainNativeWorkMask,
+                                              mainOneMask, 16)
+                                || !bytesEqual(mainNativeWorkPrio,
+                                              mainWorkPrio, 4)) {
+                            stage = "main-preflight-readback";
+                            throw new Error(stage);
+                        }
+                        triggerPrepared(phaseMainCtx);
+                        let wr = await waitTask(currentSync, 1000);
+                        if (!wr.done) wr = await waitTask(currentSync, 2200);
+                        workerTaskResult = wr;
+                        const workerDone = wr.done && wr.value === true
+                            && (p.read4(workerDoneWord.addr) >>> 0) === 1;
+                        workerTaskKnownDone = workerDone;
+                        workerSchedulingRestored = workerDone
+                            && (p.read4(workerRestoreDone.addr) >>> 0) === 1
+                            && readI32(workerRestoreRc) === 0
+                            && readI32(workerRestorePrioRc) === 0
+                            && readI32(workerRestoreCheckRc) === 0
+                            && readI32(workerRestorePrioCheckRc) === 0
+                            && bytesEqual(workerRestoredMask,
+                                          workerSavedMask, 16)
+                            && bytesEqual(workerRestoredPrio,
+                                          workerSavedPrio, 4);
+                        if (!workerDone || !workerSchedulingRestored
+                                || readI32(waitRc) !== 0
+                                || evfOutPattern.dv.getUint32(0, true) !== 1
+                                || readI32(evfSetRc) !== 0
+                                || readI32(handoffWaitRc) !== 0
+                                || handoffOutPattern.dv.getUint32(0, true) !== 1
+                                || readI32(handoffSetRc) !== 0
+                                || readI32(mainPostGoCmp) !== 0
+                                || (p.read4(workerPostGo.addr) >>> 0) !== 1
+                                || readI32(workerClockRc) !== 0
+                                || readI32(mainClockRc[0]) !== 0
+                                || readI32(mainClockRc[1]) !== 0) {
+                            stage = "phase-chain-result";
+                            throw new Error(stage);
+                        }
+                        currentSync = null;
+                        mainRestoredReadback = verifyMain(mainSavedMask,
+                                                         mainSavedPrio);
+                        const mainEntered = readI32(mainSetAffRc) === 0
+                            && readI32(mainSetPrioRc) === 0
+                            && readI32(mainSetAffCheckRc) === 0
+                            && readI32(mainSetPrioCheckRc) === 0
+                            && bytesEqual(mainNativeWorkMask,
+                                          mainOneMask, 16)
+                            && bytesEqual(mainNativeWorkPrio,
+                                          mainWorkPrio, 4);
+                        mainSchedulingRestored = mainEntered
+                            && readI32(nativeAffRc) === 0
+                            && readI32(nativePrioRc) === 0
+                            && readI32(nativeAffCheckRc) === 0
+                            && readI32(nativePrioCheckRc) === 0
+                            && bytesEqual(mainNativeRestoredMask,
+                                          mainSavedMask, 16)
+                            && bytesEqual(mainNativeRestoredPrio,
+                                          mainSavedPrio, 4)
+                            && mainRestoredReadback.affinityMatches
+                            && mainRestoredReadback.priorityMatches;
+                        if (!mainSchedulingRestored) {
+                            stage = "native-main-restore";
+                            throw new Error(stage);
+                        }
+                        const a = readNs(mainT1), z = readNs(mainT2);
+                        const w = readNs(workerTs);
+                        if (![a, z, w].every(Number.isFinite) || z < a) {
+                            stage = "timestamps";
+                            throw new Error(stage);
+                        }
+                        samples.push({ trial: trial,
+                            paceNs: z - a,
+                            nsPerMainCall: Math.round((z - a) / count),
+                            workerPreKillFromMainT2Ns: w - z });
+                    }
+                } catch (e) {
+                    operationError = (e && e.message) ? e.message : String(e);
+                    if (!stage) stage = "exception: " + operationError;
+                } finally {
+                    // Restore main before releasing/awaiting an aborting
+                    // Worker.  This also verifies a normal native leave.
+                    if (mainSavedValid) {
+                        mainRestoreAffinity = setAffinity(mainSavedMask);
+                        mainRestorePriority = setPriority(mainSavedPrio);
+                        mainRestoredReadback = verifyMain(mainSavedMask,
+                                                         mainSavedPrio);
+                        mainSchedulingRestored = mainRestoreAffinity.rc === 0
+                            && mainRestorePriority.rc === 0
+                            && mainRestoredReadback.affinityMatches
+                            && mainRestoredReadback.priorityMatches;
+                    }
+                    if (currentSync) {
+                        // Never queue a second Worker RPC.  A persistent SET
+                        // releases either an already-waiting or late waiter.
+                        if (evf >= 0) {
+                            try { sc(SYS.evf_set, evf, 1); } catch (_) {}
+                        }
+                        workerTaskResult = await waitTask(currentSync, 2200);
+                        workerTaskKnownDone = workerTaskResult.done
+                            && workerTaskResult.value === true
+                            && (p.read4(workerDoneWord.addr) >>> 0) === 1;
+                        workerSchedulingRestored = workerTaskKnownDone
+                            && (p.read4(workerRestoreDone.addr) >>> 0) === 1
+                            && readI32(workerRestoreRc) === 0
+                            && readI32(workerRestorePrioRc) === 0
+                            && readI32(workerRestoreCheckRc) === 0
+                            && readI32(workerRestorePrioCheckRc) === 0
+                            && bytesEqual(workerRestoredMask,
+                                          workerSavedMask, 16)
+                            && bytesEqual(workerRestoredPrio,
+                                          workerSavedPrio, 4);
+                    }
+                    if (!workerTaskDispatched) {
+                        workerSchedulingRestored = true;
+                    }
+                    if (evf >= 0 && (!workerTaskDispatched
+                            || workerTaskKnownDone)) {
+                        evfDeleteResult = invoke(function () {
+                            return sc(SYS.evf_delete, evf).i32;
+                        });
+                        if (evfDeleteResult.rc === 0) evf = -1;
+                    }
+                    if (handoffEvf >= 0 && (!workerTaskDispatched
+                            || workerTaskKnownDone)) {
+                        handoffEvfDeleteResult = invoke(function () {
+                            return sc(SYS.evf_delete, handoffEvf).i32;
+                        });
+                        if (handoffEvfDeleteResult.rc === 0) handoffEvf = -1;
+                    }
+                    if (evf >= 0 || handoffEvf >= 0)
+                        hrtPinnedPhaseUnknown = true;
+                    if (workerTaskDispatched
+                            && (!workerTaskKnownDone
+                                || !workerSchedulingRestored))
+                        hrtPinnedPhaseUnknown = true;
+                    if (mainSavedValid && !mainSchedulingRestored)
+                        hrtPinnedPhaseUnknown = true;
+                    hrtPinnedPhaseActive = false;
+                    hrtA4TransactionActive = false;
+                }
+
+                const deltas = samples.map(function (v) {
+                    return v.workerPreKillFromMainT2Ns;
+                }).sort(function (a, b) { return a - b; });
+                const paces = samples.map(function (v) {
+                    return v.paceNs;
+                }).sort(function (a, b) { return a - b; });
+                const perCalls = samples.map(function (v) {
+                    return v.nsPerMainCall;
+                }).sort(function (a, b) { return a - b; });
+                const medianDelta = deltas.length
+                    ? deltas[(deltas.length / 2) | 0] : null;
+                const medianPerCall = perCalls.length
+                    ? perCalls[(perCalls.length / 2) | 0] : null;
+                const recommendedLeadCalls = 0;
+                const complete = samples.length === trials;
+                const releaseMaxNs = complete
+                    ? paces[paces.length - 1] : null;
+                const paceSpreadNs = complete
+                    ? paces[paces.length - 1] - paces[0] : null;
+                const minReleaseReserveNs = complete
+                    ? HRT_PHASE_RELEASE_LOWER_NS - releaseMaxNs : null;
+                const releaseBeforeLower = complete
+                    && trials === HRT_PHASE_REQUIRED_TRIALS
+                    && releaseMaxNs <= HRT_PHASE_RELEASE_MAX_NS
+                    && paceSpreadNs <= HRT_PHASE_RELEASE_MAX_SPREAD_NS
+                    && minReleaseReserveNs >= HRT_PHASE_RELEASE_LOWER_NS
+                        - HRT_PHASE_RELEASE_MAX_NS;
+                const phaseInGate = releaseBeforeLower
+                    && leadCalls === 0 && workerCore === core
+                    && deltas[0] >= 3000
+                    && deltas[deltas.length - 1] <= 12000
+                    && deltas[deltas.length - 1] - deltas[0] <= 6000;
+                const measurementPassed = complete && workerPinned
+                    && workerTaskKnownDone && mainSchedulingRestored
+                    && workerSchedulingRestored && evf < 0 && handoffEvf < 0
+                    && !!evfDeleteResult && evfDeleteResult.rc === 0
+                    && !!handoffEvfDeleteResult
+                    && handoffEvfDeleteResult.rc === 0
+                    && !hrtPinnedPhaseUnknown;
+                const readyForRisk = measurementPassed && phaseInGate;
+                if (readyForRisk)
+                    hrtVerifiedPhase = {
+                        firmware: key,
+                        schedulePlanVersion: HRT_SCHEDULE_PLAN_VERSION,
+                        rendezvous: "same-core-fifo-two-evf-handoff",
+                        count: count, core: core, workerCore: workerCore,
+                        leadCalls: leadCalls,
+                        workerDelayCalls: HRT_WORKER_DELAY_CALLS,
+                        sameCoreHandoff: true,
+                        handoffWaitValidated: true,
+                        postGoValidated: true,
+                        mainFifo: true, workerFifo: true,
+                        mainEntryMode: "js-preflight-readback",
+                        mainRtp: RTP, workerRtp: HRT_WORKER_RTP,
+                        trials: trials,
+                        minDeltaNs: deltas[0],
+                        maxDeltaNs: deltas[deltas.length - 1],
+                        minPaceNs: paces[0],
+                        maxPaceNs: paces[paces.length - 1],
+                        releaseBeforeLower: releaseBeforeLower,
+                        releaseMaxNs: releaseMaxNs,
+                        paceSpreadNs: paceSpreadNs,
+                        minReleaseReserveNs: minReleaseReserveNs,
+                        verifiedAtMs: Date.now()
+                    };
+                return {
+                    proof: "HRT-PINNED-WORKER-PHASE-SAFE", firmware: key,
+                    destructiveWorkAttempted: false, noHrtObject: true,
+                    noSignal: true, passed: measurementPassed,
+                    readyForRisk: readyForRisk,
+                    stage: stage || (measurementPassed && !phaseInGate
+                        ? "early-release-or-phase-out-of-gate" : null),
+                    operationError: operationError, count: count, core: core,
+                    workerCore: workerCore, leadCalls: leadCalls,
+                    schedulePlanVersion: HRT_SCHEDULE_PLAN_VERSION,
+                    rendezvous: "same-core-fifo-two-evf-handoff",
+                    mainEntryMode: "js-preflight-readback",
+                    workerDelayCalls: HRT_WORKER_DELAY_CALLS, trials: trials,
+                    workerEventWaitTimeoutUs: null,
+                    workerReadyTimeoutMs: HRT_WORKER_READY_TIMEOUT_MS,
+                    samples: samples, medianDeltaNs: medianDelta,
+                    minDeltaNs: deltas.length ? deltas[0] : null,
+                    maxDeltaNs: deltas.length
+                        ? deltas[deltas.length - 1] : null,
+                    minPaceNs: paces.length ? paces[0] : null,
+                    maxPaceNs: paces.length
+                        ? paces[paces.length - 1] : null,
+                    releaseBeforeLower: releaseBeforeLower,
+                    releaseMaxNs: releaseMaxNs,
+                    paceSpreadNs: paceSpreadNs,
+                    minReleaseReserveNs: minReleaseReserveNs,
+                    releasePolicy: { requiredTrials: HRT_PHASE_REQUIRED_TRIALS,
+                        intendedCount: HRT_PHASE_DEFAULT_RELEASE_COUNT,
+                        absoluteLowerNs: HRT_PHASE_RELEASE_LOWER_NS,
+                        maximumReleaseNs: HRT_PHASE_RELEASE_MAX_NS,
+                        maximumSpreadNs:
+                            HRT_PHASE_RELEASE_MAX_SPREAD_NS },
+                    medianNsPerMainCall: medianPerCall,
+                    targetDeltaNs: TARGET_DELTA_NS,
+                    phaseInGate: phaseInGate,
+                    recommendedLeadCalls: recommendedLeadCalls,
+                    workerAffinity: {
+                        savedMask: bytesHex(workerSavedMask, 16),
+                        targetMask: bytesHex(workerOneMask, 16),
+                        restoredMask: bytesHex(workerRestoredMask, 16),
+                        savedRtprio: bytesHex(workerSavedPrio, 4),
+                        targetRtprio: bytesHex(workerWorkPrio, 4),
+                        restoredRtprio: bytesHex(workerRestoredPrio, 4),
+                        read: workerReadResult,
+                        nativeTask: workerTaskResult,
+                        nativeReady: p.read4(nativeReady.addr) >>> 0,
+                        eventWaitRc: readI32(waitRc),
+                        eventPattern: evfOutPattern.dv.getUint32(0, true),
+                        pinned: workerPinned,
+                        restored: workerSchedulingRestored
+                    },
+                    eventFlag: { deleted: evf < 0 && handoffEvf < 0,
                         startDelete: evfDeleteResult,
                         handoffDelete: handoffEvfDeleteResult,
                         handoffWaitRc: readI32(handoffWaitRc),
