@@ -55,3 +55,11 @@ Verification: `node tools/verify-host.mjs`.
 ## Offline resume correction — 2026-11-14
 
 A failed online manifest check now resumes the existing complete cache when Application Cache returns to IDLE or has an update ready. UNCACHED, incomplete and OBSOLETE states still stop instead of reporting a successful save. Existing firmware cache markers are retained; a failed update does not advance their revision. The exact 14.00 execution URL, including its query string, is explicitly cached so offline navigation does not depend on a previous online execution having saved it as an implicit master entry. Regression checks cover these offline states; physical PS4 offline execution remains unverified here.
+
+## PS4 14.04 عبر GamerReady — 2026-12-17
+
+أُضيف مسار مستقل داخل `1404/` من الموقع المنشور [GamerReady op1](https://gamerready.github.io/op1/) بتاريخ 17 ديسمبر 2026. يكتشف المسار إصدار الجهاز، ويحفظ الملفات للاستخدام دون اتصال، ويعرض اختيار GoldHEN أو HEN. تحتفظ ملفات JavaScript وBIN ببصمات SHA-256 للنسخة المنشورة، وتوجد البصمات في `1404/UPSTREAM.json`.
+
+التعديلات الخاصة بـGameYard محصورة في `1404/index.html` و`1404/load.html` و`1404/cache.appcache` وصورة الهوية. مسارات الإصدارات السابقة وملفاتها باقية كما كانت. أُضيف توجيه 14.04 فقط إلى `1404/index.html`.
+
+تمت اختبارات بنية الملفات، الكاش، اختيار GoldHEN/HEN، وتطابق ملفات المحرك محليًا. لم يُختبر تشغيل الثغرة على جهاز PS4 فعلي في بيئة التطوير.

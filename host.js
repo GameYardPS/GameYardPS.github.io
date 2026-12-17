@@ -11,6 +11,7 @@
   }
   retry.onclick = function () { location.reload(); };
   function routeFor(fw) {
+    if (fw === 14.04) return { page: "1404/index.html", session: "gameyard-1404-run" };
     if (fw === 14.02) return { page: "webkitty/index.html", session: "gameyard-1402-run" };
     if (fw === 14.00) return { page: "afterglow/index.html", session: "gameyard-1400-run" };
     if (fw >= 7.00 && fw <= 8.52) return { group: "700", cache: "cache700.html", src: "700/alert.js", module: true };
