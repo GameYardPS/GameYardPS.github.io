@@ -1,3 +1,5 @@
+import {createEdge} from './edge.js';
+import {decodeLive} from './edge-codec.js';
 import {boards,adjustment,allowsAdjustment} from './temporary.js';
 let calibrationToken=0,calibrating=false,restartRequired=false;
 import {blank,settings,validSettings,modelNames,names,family,detect,readPad,decode,packet,products,clamp,adjusted,mapped,circle,trace,circularity,rest,effect} from './core.js';
@@ -31,6 +33,8 @@ function toast(s){
   box.textContent=s;box.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>box.classList.remove('show'),3900);
 }
 function close(){
+  if(edgeLab.busy())return;
+  edgeLab.stopping();
   const wasAdjusting=calibrating;
   if(wasAdjusting){calibrationToken++;restartRequired=true;calibrating=false}
   if(dialog==='rumble')stopMotors();
@@ -55,10 +59,11 @@ function reloadProfile(){
 }
 function changeSource(s){
   if(s===source||(s==='hid'&&!hid?.opened))return;
-  if(real()&&(seen.some(Boolean)||Object.keys(results).length||peak.some(Boolean)||ticket||notes))pausedData=snapshot();
+  if(real()&&(edgeLab.diagSummary()||seen.some(Boolean)||Object.keys(results).length||peak.some(Boolean)||ticket||notes))pausedData=snapshot();
   else pausedData=null;
   const previous=pausedData;
   if(isHid()||rumbleOn)stopHardware();
+  if(s==='hid'||source==='hid')edgeLab.onDeviceChange();
   close();source=s;resetReadings();
   if(s==='none'){pausedData=previous;model='ps5';document.documentElement.style.removeProperty('--led')}
   else{notes='';ticket=''}
@@ -87,24 +92,30 @@ function pollPads(){
 function render(){
   document.documentElement.lang=en?'en':'ar';document.documentElement.dir=en?'ltr':'rtl';
   document.title=t('GameYard | مختبر أيدي التحكم','GameYard | Controller Lab');
-  const pages=[['live','pad',t('الفحص المباشر','Live test')],['cal','target',t('المعايرة','Calibration')],['custom','tune',t('التخصيص','Customize')],['studio','tools',t('أدوات PS5','PS5 tools')],['reports','file',t('التقارير','Reports')]];
+  const pages=[['live','pad',t('الفحص المباشر','Live test')],['cal','target',t('المعايرة','Calibration')],['custom','tune',t('التخصيص','Customize')],['studio','tools',t('أدوات PS5','PS5 tools')],['edge','stick',t('ملفات Edge','Edge profiles')],['reports','file',t('التقارير','Reports')]];
   $('top').innerHTML=`<div class="wrap header">
   <button class="brand" dir="ltr" data-act="live" aria-label="GameYard"><img width="43" height="43" src="./gameyard.jpg" alt=""><strong>GAME<span>YARD</span></strong></button>
-  <nav aria-label="${t('الأدوات','Tools')}">${pages.map(([id,ic,name])=>`<button data-act="${id}" ${id===page?'aria-current="page"':''}>${icon(ic,19)}<span class="full">${name}</span><span class="compact">${({live:t('الفحص','Test'),cal:t('المعايرة','Calibrate'),custom:t('التخصيص','Customize'),studio:'PS5',reports:t('التقارير','Reports')})[id]}</span></button>`).join('')}</nav>
+  <nav aria-label="${t('الأدوات','Tools')}">${pages.map(([id,ic,name])=>`<button data-act="${id}" ${id===(page==='diagnostics'?'studio':page)?'aria-current="page"':''}>${icon(ic,19)}<span class="full">${name}</span><span class="compact">${({live:t('الفحص','Test'),cal:t('المعايرة','Calibrate'),custom:t('التخصيص','Edit'),studio:'PS5',edge:'Edge',reports:t('التقارير','Reports')})[id]}</span></button>`).join('')}</nav>
   <div class="utilities">${tool('help','help',t('دليل الاستخدام','User guide'))}<i></i><button data-act="lang" class="lang" dir="ltr">${icon('globe',18)}${t('EN','عربي')}</button></div></div>`;
   const [head,explain]={
     live:[t('فحص يد التحكم','Controller test'),source==='demo'?t('اسحب العصاتين أو اضغط الأزرار في الرسم. جرّب أيضًا WASD ومفاتيح الاتجاهات.','Drag the sticks or press the buttons on the diagram. Try WASD and the arrow keys.'):real()?description():t('وصّل اليد عبر USB أو Bluetooth واضغط أي زر لبدء الفحص.','Connect over USB or Bluetooth and press any button to begin.')],
     cal:[t('معايرة العصاتين','Stick calibration'),t('قارن الإشارة الأصلية بالقراءة بعد ضبط المركز والمدى والحساسية.','Compare the original input with the adjusted center, range and sensitivity.')],
     custom:[t('تخصيص يد التحكم','Customize controller'),t('جرّب توزيع الأزرار واستجابة الزنادين واحفظ إعداداتك في هذا المتصفح.','Try button assignments and trigger response. Save your preferences in this browser.')],
     studio:[t('أدوات PlayStation','PlayStation tools'),t('اتصال WebHID لأيدي PS5 وPS4، بما فيها DualSense Edge.','Direct WebHID access for DualSense, Edge and DualShock 4.')],
+    edge:[t('ملفات DualSense Edge','DualSense Edge profiles'),t('اختر خانة لضبط الاستجابة والأزرار وتجربة التغييرات.','Select a slot to adjust response, assign buttons and preview changes.')],
+    diagnostics:[t('الفحص المتقدم','Advanced diagnostics'),t('حالة اليد وسجل الاستخدام على DualSense وDualSense Edge.','Live status and usage history for DualSense and DualSense Edge.')],
     reports:[t('تقارير الفحص','Test reports'),t('احفظ نتائج الصيانة محليًا أو اطبع نسخة للزبون.','Save service results on this device or print a copy for the customer.')]
   }[page];
   const status=`<span class="status ${real()?'active':ready()?'sim':''}"><i></i>${label()}</span>`;
-  let primary=page==='studio'?(hid?btn('release','plug',t('قطع اتصال WebHID','Disconnect WebHID')):btn('pair','usb',t('اتصال WebHID','Connect WebHID'),'lime')):btn('connect','plug',real()?t('إدارة الاتصال','Manage devices'):t('توصيل يد التحكم','Connect controller'),'lime');
+  let primary=['studio','edge','diagnostics'].includes(page)?(hid?btn('release','plug',t('قطع اتصال WebHID','Disconnect WebHID')):btn('pair','usb',t('اتصال WebHID','Connect WebHID'),'lime')):btn('connect','plug',real()?t('إدارة الاتصال','Manage devices'):t('توصيل يد التحكم','Connect controller'),'lime');
   let extra=source==='demo'?btn('demo','stop',t('إنهاء التجربة','End demo')):!ready()&&page!=='studio'&&page!=='reports'?btn('demo','play',t('وضع التجربة','Demo mode')):real()&&page==='live'?btn('reset','reset',t('تصفير','Reset')):'';
+  if(page==='edge'||page==='diagnostics'){
+   if(hid&&!isHid())primary=btn('useHid','plug',t('استخدام يد WebHID','Use WebHID device'),'lime');
+   extra=page==='edge'?btn('edge-read','file',t('قراءة الملفات','Read profiles'),isHid()?'lime':''):btn('edge','stick',t('ملفات Edge','Edge profiles'));
+  }
   if(page==='reports'){primary=btn('print','print',t('طباعة / PDF','Print / PDF'),'lime');extra=btn('export','download','JSON')}
   const chooser=real()&&pads.length+Number(!!hid)>1?select('device',deviceOptions(),source,t('الأيدي المتصلة','Controllers')):'';
-  let body=({live:livePage,cal:calPage,custom:customPage,studio:studioPage,reports:reportsPage})[page]();
+  let body=({live:livePage,cal:calPage,custom:customPage,studio:studioPage,edge:edgeLab.html,diagnostics:edgeLab.diagnostics,reports:reportsPage})[page]();
   $('main').innerHTML=`<div class="wrap"><div class="intro"><div class="introText"><div class="headline"><h1>${head}</h1>${status}</div><p id="description" dir="auto">${esc(explain)}</p></div>
   <div class="actions">${primary}${extra}</div></div>${chooser?'<div class="devices">'+chooser+'</div>':''}${body}</div>`;
   $('foot').innerHTML=`<div class="wrap bottom"><span>${icon('lock',15)}${t('تُعالَج بيانات اليد على جهازك فقط','Controller data stays on this device')}</span><div><button data-act="help">${t('دليل الاستخدام','Guide')}</button><button data-act="links">${t('مشاريع GitHub','GitHub projects')}</button><b dir="ltr">GameYard · Tripoli</b></div></div>`;
@@ -154,7 +165,7 @@ function livePage(){
 }
 const notice=str=>`<div class="notice">${icon('info',19)}<span>${str}</span></div>`;
 const saveTools=()=>`<div class="row saveBar">${btn('save','save',t('حفظ الإعدادات','Save settings'),'lime')+btn('default','reset',t('القيم الافتراضية','Defaults'))+btn('download','download',t('تصدير الإعدادات','Export settings'))}<label class="btn file">${icon('file',18)}${t('استيراد','Import')}<input type="file" id="upload" accept="application/json,.json"></label></div>`;
-const previewNotice=()=>notice(t('إعدادات الحساسية وتوزيع الأزرار للمعاينة داخل الموقع فقط. لتغيير قراءة اليد مؤقتًا، استخدم خيار المعايرة على اليد عبر USB.','Sensitivity and button profiles only affect this preview. The separate USB calibration option can temporarily adjust the controller itself.'));
+const previewNotice=()=>notice(t('إعدادات تبويب التخصيص للمعاينة داخل الموقع فقط. لتغيير قراءة اليد مؤقتًا، استخدم خيار المعايرة على اليد عبر USB.','Customize settings only affect this preview. The separate USB calibration option can temporarily adjust the controller itself.'));
 function calPage(){
   return previewNotice()+`<div class="cols calcols">${[0,1].map((i)=>`<section class="card box">${title('stick',side(i))}
     <div class="calgraph"><canvas width="400" height="400" id="cal${i}" data-stick="${i}"></canvas><div class="pairs">
@@ -191,6 +202,10 @@ function studioPage(){
  const opt=[['off',t('دون مقاومة','Off')],['wall',t('مقاومة ثابتة','Resistance')],['click',t('نقرة','Click')]];
  return `${!navigator.hid?notice(t('هذا المتصفح لا يدعم WebHID. افتح الموقع على الكمبيوتر في Chrome أو Edge. تبقى اختبارات المتصفح متاحة بحسب الجهاز.','WebHID unavailable. Use desktop Chrome or Edge. Standard tests still depend on your device.')):!direct?notice(t('وصّل يد Sony بكابل بيانات، واضغط اتصال WebHID ثم اختر اليد. التأثيرات مؤقتة وتحتاج إلى إذن منك.','Attach a Sony controller with a data cable. Click Connect WebHID and select the device. Effects are temporary and require permission.')):''}
  ${hid&&!direct?btn('useHid','plug',t('استخدام يد WebHID','Use WebHID device'),'lime'):''}
+ <div class="studioShortcuts">
+ <button class="card" data-act="diagnostics">${icon('wave',25)}<span><strong>${t('الفحص المتقدم','Advanced diagnostics')}</strong><small>${t('حالة الشحن والصوت وعدادات الاستخدام','Power, audio and usage counters')}</small></span>${icon('down',17)}</button>
+ <button class="card" data-act="edge">${icon('stick',25)}<span><strong>${t('ملفات DualSense Edge','DualSense Edge profiles')}</strong><small>${t('الاستجابة والأزرار الخلفية والحفظ على اليد','Curves, back buttons and onboard profiles')}</small></span>${icon('down',17)}</button>
+ </div>
  <div class="cols space">
  <section class="card box">${title('usb',t('معلومات اليد','Controller info'))}
  ${line(t('الموديل','Model'),direct?modelNames[model]:'—')}
@@ -221,7 +236,7 @@ function studioPage(){
  ${old?'':`<section class="card box space">${title('tune',t('الزنادان التكيفيان · PS5','Adaptive triggers · PS5'))}<p>${t('اختبار مدته خمس ثوانٍ. ابدأ بقوة منخفضة واترك الزنادين قبل التشغيل.','Five-second test. Start at low strength and release the triggers first.')}</p>
  <div class="cols sides">${[0,1].map(i=>`<div><div class="line"><b>${i?'R2':'L2'}</b>${select('fx'+i,opt,'wall',i?'R2':'L2')}</div>${slider('force'+i,t('القوة','Strength'),2,1,8,'')+slider('start'+i,t('بداية التأثير','Effect start'),30,20,70,'%',10)}</div>`).join('')}</div>
  <div class="row">${btn('adapt','play',t('تجربة المقاومة','Test effects'),'lime')+btn('off','stop',t('إيقاف التأثيرات','Stop effects'))}</div></section>`}
- <section class="card box space">${title('pad','DualSense Edge')}<p>${t('يمكنك فحص أزرار Fn والأزرار الخلفية عبر WebHID من شاشة الفحص المباشر. لتعديل ملفات Edge على اليد افتح الأداة الخارجية بعد قطع الاتصال هنا.','Test Fn and rear buttons in Live test with WebHID. Disconnect here before using the external Edge profile editor.')}</p>${link('https://ds.daidr.me/','DualSense Tester')}</section>`;
+ `;
 }
 const hex=n=>n.toString(16).toUpperCase().padStart(4,'0');
 const line=(l,v,id='')=>`<div class="line"><span>${esc(l)}</span><b dir="auto" ${id?'id="'+id+'"':''}>${esc(v)}</b></div>`;
@@ -244,7 +259,8 @@ async function pair(){
    if(device!==hid)return;
    const frame=decode(products[device.productId],ev.reportId,ev.data);
    if(!frame)return;
-   hidFrame=frame;hidAt=performance.now();hidCount++;
+   frame.advanced=decodeLive(products[device.productId],ev.reportId,ev.data);
+   hidFrame=frame;hidAt=performance.now();hidCount++;edgeLab.observe(frame,hidAt);
    if(hidAt-hidStart>=800){hidRate=Math.round(1000*hidCount/(hidAt-hidStart));hidCount=0;hidStart=hidAt}
   };
   const isDS4=products[device.productId]==='ps4';
@@ -468,7 +484,7 @@ function markResults(){
 }
 function snapshot(){
  if(!ready()&&pausedData)return {...pausedData,ticket,notes};
- const n=keys();return {date:sessionDate,updated:Date.now(),demo:source==='demo',model:modelNames[model],device:description(),source:isHid()?'WebHID':source==='demo'?'Demo':'Gamepad API',axes:raw.axes.length,axisOrder:config.source.slice(),buttons:n.map((label,i)=>({label,count:seen[i]||0,holdMs:dur[i]??null})),triggerMax:peak.slice(),tests:JSON.parse(JSON.stringify(results)),battery:raw.battery,firmware:isHid()?hidInfo?.version:null,ticket,notes};
+ const n=keys();return {date:sessionDate,updated:Date.now(),demo:source==='demo',model:modelNames[model],device:description(),source:isHid()?'WebHID':source==='demo'?'Demo':'Gamepad API',axes:raw.axes.length,axisOrder:config.source.slice(),buttons:n.map((label,i)=>({label,count:seen[i]||0,holdMs:dur[i]??null})),triggerMax:peak.slice(),tests:JSON.parse(JSON.stringify(results)),battery:raw.battery,firmware:isHid()?hidInfo?.version:null,diagnostics:isHid()?edgeLab.diagSummary():null,ticket,notes};
 }
 const dateText=ms=>new Date(ms).toLocaleString(en?'en-GB':'ar-LY-u-nu-latn',{dateStyle:'medium',timeStyle:'short'});
 function reportData(){return selectedReport||snapshot()}
@@ -481,6 +497,8 @@ function reportMarkup(v,hard=false){
  ${line(t('اليد','Device'),v.device)}
  ${line(t('الاتصال','Interface'),v.source)}
  ${v.firmware?line(t('إصدار التحديث','Update version'),v.firmware):''}
+ ${v.diagnostics?.stability?line(t('معدل التقارير المرصود','Observed report rate'),v.diagnostics.stability.rate+' Hz')+line(t('أكبر فاصل بين التقارير','Largest report interval'),v.diagnostics.stability.maxMs+' ms'):''}
+ ${v.diagnostics?.active!=null||v.diagnostics?.full?line(t('وقت التشغيل المسجّل','Recorded active time'),Number.isFinite(v.diagnostics.active)?(v.diagnostics.active/3600).toFixed(2)+' h':'—')+(v.diagnostics.full?line(t('الشحن / الشحن الكامل','Charges / full charges'),[v.diagnostics.charges??'—',v.diagnostics.fullCharges??'—'].join(' / '))+line(t('اتصالات USB / Bluetooth','USB / Bluetooth connections'),[v.diagnostics.usb??'—',v.diagnostics.bt??'—'].join(' / ')):''):''}
  ${v.battery!==null?line(t('البطارية التقريبية','Estimated battery'),v.battery+'%'):''}
  ${line(t('الأزرار المختبرة','Buttons tested'),(n.length-missing.length)+' / '+n.length)}
  ${line(t('لم تُختبر','Not tested'),missing.map(x=>x.label).join('  ')||'—')}
@@ -537,6 +555,7 @@ function help(){
  <li>${t('افحص الانحراف دون لمس ثم لفّ العصاتين حول الحواف. خطأ الدائرة هو متوسط الفرق المطلق بين أقصى نصف قطر في كل قطاع ونصف القطر المثالي.','Test drift at rest, then sweep both rims. Circularity is the mean absolute error of the maximum radius per sector relative to a unit circle.')}</li>
  <li>${t('معدل التحديث يعكس ما يرصده المتصفح. قد يختلف عن تردد USB، ولا يقيس التأخير. تقدير البطارية يحتاج تقارير Sony الكاملة.','Update rate reflects browser observations. It is not a latency or USB polling measurement. Battery estimates require full Sony reports.')}</li>
  <li>${t('في التجربة استخدم WASD والاتجاهات للعصاتين وJ K U I للأزرار وQ E للزنادين. اسحب دوائر القياس باللمس أيضًا.','Demo controls use WASD and the arrows for sticks, J K U I for buttons and Q E for triggers. Drag either dial on a touch screen.')}</li>
+ <li>${t('افتح الفحص المتقدم من أدوات PS5 لقراءة العدادات عبر USB. في ملفات Edge، الحفظ على اليد يستبدل خانة واحدة بعد تأكيدك. احتفظ بملف JSON قبل الاستبدال.','Open Advanced diagnostics from PS5 tools to read counters by USB. In Edge profiles, confirmed writes update one onboard slot. Export a JSON backup first.')}</li>
  <li>${t('على الأيدي غير القياسية راجع القيم الخام. قد يحجز النظام بعض الأزرار. لا تؤكد النتائج عطلًا ميكانيكيًا بمفردها.','Use raw readings on non-standard controllers. System-reserved buttons may be hidden. Results alone cannot diagnose a mechanical fault.')}</li></ol>
  ${previewNotice()}<div class="row">${btn('links','link',t('الأدوات والمراجع','Tools and references'))+btn('connect','plug',t('توصيل اليد','Connect'),'lime')}</div>`);
 }
@@ -545,6 +564,8 @@ function links(){
  <div class="dialogHold">${[
  ['dualshock-tools/dualshock-tools.github.io','DualShock Tools',t('معايرة PlayStation','PlayStation calibration')],
  ['daidr/dualsense-tester','DualSense Tester',t('فحص اليد وملفات Edge','Sensors and Edge profiles')],
+ ['steffalon/dualsense-edge-profile-web-application','Edge Web',t('إدارة الملفات','Profile editor')],
+ ['neptuwunium/titania','Titania',t('بنية ملفات Edge','Edge profile structure')],
  ['nondebug/dualsense','DualSense Explorer',t('تقارير WebHID','WebHID reports')],
  ['Joycheck/joycheck','JoyCheck',t('فحص عدة منصات','Cross-platform testing')],
  ['hammadxcm/playstation-controller-tester','Deadzone',t('فحص المدخلات','Input diagnostics')],
@@ -595,7 +616,7 @@ function endPointer(e){
 document.addEventListener('pointermove',pointerMove);
 for(const event of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(event,endPointer);
 function navigate(id){
- if(!['live','cal','studio','reports','custom'].includes(id))return;
+ if(edgeLab.busy()||!pages.includes(id))return;
  if(page==='studio'&&page!==id)stopHardware();
  close();page=id;selectedReport=null;
  if(location.hash!=='#'+id)window.history.pushState(null,'','#'+id);
@@ -611,7 +632,9 @@ document.addEventListener('click',e=>{
   return;
  }
  const a=el.dataset.act;
- if(['live','cal','custom','studio','reports'].includes(a)){navigate(a);return}
+ if(edgeLab.busy())return;
+ if(a.startsWith('edge-')){edgeLab.action(a.slice(5));return}
+ if(pages.includes(a)){navigate(a);return}
  if(['round','drift','range','center','rumble','triggers'].includes(a)){startTest(a);return}
  if(['export','record','print'].includes(a)){reportAction(a);return}
  if(a.startsWith('remove-')){
@@ -641,7 +664,7 @@ document.addEventListener('click',e=>{
     else{if(real()){close();toast(t('افصل اليد أولًا لتجربة المحاكاة.','Disconnect the controller first.'));break}changeSource('demo')}
     if(page==='studio')navigate('live');break
   }
-  case 'reset':if(ready()){ticket='';notes=''}resetReadings();render();toast(t('تم تصفير قراءات الجلسة','Session readings reset'));break;
+  case 'reset':edgeLab.resetDiagnostics();if(ready()){ticket='';notes=''}resetReadings();render();toast(t('تم تصفير قراءات الجلسة','Session readings reset'));break;
   case 'expand':$('bench').classList.toggle('focus');el.setAttribute('aria-label',$('bench').classList.contains('focus')?t('تصغير العرض','Exit expanded view'):t('تكبير العرض','Expand view'));break;
   case 'run':if(bench){bench.start=performance.now();el.disabled=true;el.hidden=true;el.style.display='none'}break;
   case 'done':doneTest();break;
@@ -664,6 +687,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('input',e=>{
  const el=e.target,id=el.id,n=Number(el.value);
  if(el.type==='range')el.previousElementSibling.querySelector('output').textContent=el.value+el.dataset.unit;
+ if(page==='edge'){edgeLab.input(el);return}
  if(id==='ticket')ticket=el.value;
  if(id==='notes')notes=el.value;
  const m=id.match(/^(flip|dead|gain|curve|axis|map|trigStart|trigEnd|demoTrigger)(\d+)$/);
@@ -675,6 +699,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',async e=>{
  const el=e.target;
+ if(el.id==='edgeUpload'){await edgeLab.upload(el);return}
  if(el.id==='model')switchModel(el.value);
  if(el.id==='device')changeSource(el.value);
  if(el.id==='upload'&&el.files[0]){
@@ -709,6 +734,7 @@ function paint(now,force=false){
  const a=actualAxes(),v=adjusted(raw.axes,config),b=raw.buttons;
  if(bench&&!force)return;
  if(dialog&&!force)return;
+ if(page==='edge'||page==='diagnostics'){edgeLab.paint();return}
  if(page==='live'){
   for(let j=0;j<2;j++){
    const x=a[2*j],y=a[2*j+1],h=history[j];
@@ -770,9 +796,14 @@ function frame(now){
 window.addEventListener('gamepadconnected',pollPads);
 window.addEventListener('gamepaddisconnected',pollPads);
 window.addEventListener('blur',()=>{clearVirtual();stopHardware()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){stopHardware();clearVirtual();if(bench||calibrating)close()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopHardware();clearVirtual();if(bench||calibrating||dialog==='edgeMeasure')close()}});
 window.addEventListener('pagehide',()=>{stopHardware();if(hid?.opened)hid.close().catch(()=>{})});
-if(['live','studio','custom','cal','reports'].includes(location.hash.slice(1)))page=location.hash.slice(1);
+const pages=['live','studio','custom','cal','reports','edge','diagnostics'];
+const edgeLab=createEdge({t,context:()=>({
+ device:isHid()?hid:null,frame:isHid()&&performance.now()-hidAt<1500?hidFrame:null,
+ raw:ready()?raw:null,info:isHid()?hidInfo:null,page
+}),show:render,toast,pop,close,out,line,notice,save,get,download,stopHardware});
+if(pages.includes(location.hash.slice(1)))page=location.hash.slice(1);
 reloadProfile();resetReadings();render();pollPads();requestAnimationFrame(frame);
 if('serviceWorker' in navigator&&location.protocol==='https:'&&location.hostname==='gameyardps.github.io')navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
 

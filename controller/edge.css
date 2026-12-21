@@ -1,0 +1,149 @@
+/* GameYard • profiles and device history */
+nav{gap:clamp(14px,1.65vw,28px)}
+.studioShortcuts,.edgeSlots,.edgeSignals,.edgeAssignments,.edCounts,.edgePresets{display:grid;gap:14px}
+.studioShortcuts{grid-template-columns:1fr 1fr;margin-block:16px}
+.studioShortcuts button{justify-content:start;padding:19px 22px;text-align:start;gap:14px}
+.studioShortcuts button:hover{border-color:#687947}
+.studioShortcuts span{flex:1}
+.studioShortcuts small,.edgeSaved small,.edgePresets small,.edgeSignals small,.slotInfo small,.slotInfo strong{display:block}
+.studioShortcuts svg:first-child,.edgeNotice svg,.edgePresets svg{color:var(--green)}
+.studioShortcuts svg:last-child{transform:rotate(-90deg);color:var(--mute)}
+html[dir=rtl] .studioShortcuts svg:last-child{transform:rotate(90deg)}
+.edgeNotice,.edgeEditBar,.edgeActions,.edgeMeters,.edgeTabs,.edgeToggle,.esAssign,.edgeBtns{display:flex;align-items:center;gap:10px}
+.edgeNotice{color:#bec9d5;margin:0 0 17px;font-size:.88rem}
+.edgeSlots{grid-template-columns:repeat(4,1fr)}
+.edgeSlot{min-width:0;position:relative;gap:14px;border-radius:15px;padding:18px;text-align:left;background:var(--tile);border:1px solid var(--edge);justify-content:start}
+.edgeSlot:hover,.edgeSlot.chosen{border-color:#687c45;background:#1a2118}
+.edgeSlot.chosen{border-color:var(--green);box-shadow:inset 0 0 0 1px #aeff381b}
+.edgeSlot svg{color:var(--mute)}
+.symbol{display:grid;place-items:center;width:44px;aspect-ratio:1;flex:none;border-radius:50%;font:600 1.75rem/1 Arial,sans-serif;background:#0f1116;border:1px solid #313641}
+.sym0{color:#67e2c5}.sym1{color:#f39bd3}.sym2{color:#80bdff}.sym3{color:#ff928e}
+.slotInfo{min-width:0;flex:1}
+.slotInfo strong{font-size:.98rem;line-height:1.8;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.slotInfo small{font-size:.78rem;line-height:1.8}
+.slotInfo small span{margin-inline:5px}
+.edgeSlot.isActive:before{content:'';width:8px;height:8px;background:var(--green);border-radius:50%;position:absolute;right:9px;top:9px;box-shadow:0 0 8px #adff3999}
+.edgeSignals{margin-block:14px 23px;background:#101317;grid-template-columns:auto repeat(3,1fr);gap:0;text-align:center;padding:13px 11px;align-items:center}
+.edgeSignals>div{min-width:0;padding:0 16px}
+.edgeSignals>div+div{border-left:1px solid var(--edge)}
+.edgeSignals b{font-weight:500;font-size:.89rem}
+.edgeSignals small{font-size:.78rem}
+.edgeBtns{justify-content:center;gap:7px}
+.edgeBtns kbd{padding:7px 10px;border:1px solid #343a43;border-radius:8px;white-space:nowrap;font:500 .8rem var(--mono);color:#bdc7d0;background:#1c2026}
+.edgeBtns kbd.isDown{background:var(--green);color:#101412}
+.edgeTabs{border-bottom:1px solid var(--edge);margin:0 0 20px;gap:20px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#444c57 transparent}
+.edgeTabs .btn{flex:none;position:relative;border:none;border-radius:0;padding:10px 8px 13px;color:#b0b7c2;background:none}
+.edgeTabs .btn:hover,.edgeTabs .btn.selected{color:var(--green)}
+.edgeTabs .btn.selected:after{content:'';position:absolute;inset:auto 0 0;height:3px;border-radius:4px;background:var(--green)}
+.edgeEditBar,.edgeMeters{justify-content:space-between}
+.edgeEditBar{margin-bottom:18px;flex-wrap:wrap;gap:15px}
+.nameInput{display:flex;align-items:center;gap:14px;font-size:.92rem;flex:1}
+.nameInput span{white-space:nowrap}
+#edgeName{background:#101318;padding:9px 14px;width:100%;max-width:355px;min-height:46px;border-radius:10px;border:1px solid #373d46}
+.edgeActions{flex-wrap:wrap}
+.edgeActions .btn,.edgeSaved .btn{padding-inline:13px;font-size:.85rem}
+.edgeHeading.line{border:none;padding:0 0 9px}
+.edgeHeading .select{max-width:100%}
+.edgeHeading h2{font-size:1.05rem}
+.edgeHead .select select,.edgeHeading select{font-size:.86rem}
+.curveplot{display:block;width:100%;margin-block:9px 4px}
+.edgeMeters{color:var(--text);font-size:.82rem;border-bottom:1px solid var(--edge);padding-bottom:12px}
+.edgeMeters b{font:550 .91rem var(--mono);margin-inline-start:6px;display:inline-block;direction:ltr}
+p.esSmall,.edgeHelp p,.edgeDiag p{font-size:.88rem;line-height:1.9;margin-top:12px}
+.edgeHelp{padding:16px 20px}
+.edgeHelp summary{color:#e0e6ed}
+.edgeHelp a{font-size:.84rem;gap:7px;margin-top:12px;color:var(--green)}
+.epRange{margin:16px 7px 20px;height:11px;position:relative;background:#393f49;border-radius:10px}
+.epRange>div{position:absolute;inset-block:0;background:var(--green);border-radius:9px}
+.epRange i{position:absolute;width:6px;height:23px;top:-6px;transform:translateX(-3px);background:#68d6ff;box-shadow:0 0 0 2px #101417;border-radius:4px}
+.edgeToggle{padding:6px 0;gap:6px;margin-inline-end:18px}
+.edgeAssignments{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 24px;margin:23px 0 14px}
+.edgeAssignments.rear{grid-template-columns:repeat(2,minmax(0,1fr));padding:15px 20px;margin-top:15px;background:#111419;border:1px solid #292f36;border-radius:12px}
+.esAssign{justify-content:space-between;min-width:0}
+.esAssign b{font-family:var(--mono);font-size:1.04rem;min-width:28px}
+.esAssign .select{flex:1;max-width:200px}
+.esAssign .select select{width:100%;font-size:.86rem}
+.esAssign.mod b,.esAssign.mod select{color:var(--green)}
+.esAssign option{color:var(--ink)}
+#esPreview{margin-top:14px}
+.edgeSaved>div{min-width:0;overflow-wrap:anywhere}
+.edgeSaved .btn{min-height:38px;padding:8px 11px}
+.edgePresets{margin-top:15px;gap:10px}
+.edgePresets .btn{justify-content:start;text-align:start;gap:16px}
+.edgePresets small{margin-top:2px}
+.btn.danger,.esWarn{color:#ffa89b}
+.btn.danger{border-color:#713d3a;background:#301e1f}
+#modal:has(#edgeProgress) .modalHead button{visibility:hidden}
+progress.edgeProgress{width:100%;margin-top:20px;accent-color:var(--green)}
+.edCounts{grid-template-columns:repeat(4,1fr);gap:0 30px;margin-top:8px}
+.edgeDiag .notice{margin-top:18px}
+@media(max-width:1180px){
+ nav{gap:1.1vw}nav button{font-size:.83rem;gap:5px}
+ .edgeSlot{gap:11px;padding:15px}
+ .edgeSlots{gap:10px}
+}
+@media(max-width:1030px){
+ nav .compact{display:inline}nav .full{display:none}
+ .edgeSlot{padding:12px;gap:9px}
+ .edgeSlot .symbol{width:36px;font-size:1.48rem}
+ .slotInfo strong{font-size:.87rem}
+ .edgeSignals>div{padding:0 8px}.edgeSignals .edgeBtns kbd{padding:7px}
+ .esAssign{gap:6px}.esAssign .select{min-width:0}
+ .edgeAssignments{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:970px){nav{justify-content:space-between;gap:10px}nav button{font-size:.91rem}}
+@media(max-width:890px){
+ .edgeSlots{grid-template-columns:1fr 1fr}
+ .edgeSlot .symbol{width:40px}
+ .edgeEditBar{flex-direction:column;align-items:stretch}
+ #edgeName{max-width:none}
+ .edgeEditBar .edgeActions .btn{flex:1}
+ .edgeTabs{gap:10px;justify-content:space-between}
+ .edgeTabs .btn{font-size:.83rem;padding-inline:5px}
+ .edgeSignals{grid-template-columns:repeat(3,1fr);row-gap:13px}
+ .edgeSignals>div:first-child{grid-column:1/-1}
+ .edgeSignals>div:nth-child(2){border:none}
+ .edCounts{grid-template-columns:repeat(3,1fr)}
+}
+@media(max-width:700px){
+ .edgeTabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;overflow:visible}
+ .edgeTabs .btn{flex-direction:column;white-space:normal;font-size:.74rem;align-self:stretch;justify-content:start;gap:6px;padding:4px 1px 10px}
+ .edgeTabs .btn svg{width:19px;height:19px}
+ .edgeAssignments{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .edgeAssignments.rear{padding:12px}
+ .edgeAssignments.rear label{flex-direction:column;align-items:start}
+ .edgeAssignments.rear .select{width:100%;max-width:none}
+ .edCounts{grid-template-columns:1fr 1fr;gap:0 14px}
+ .studioShortcuts{grid-template-columns:1fr;gap:10px}
+ .studioShortcuts button{padding:15px}
+}
+@media(max-width:640px){
+ nav{gap:3px}nav button,html[dir=ltr] nav button{font-size:.73rem}
+ .edgeNotice{align-items:start;font-size:.79rem;line-height:1.8;margin-bottom:12px}.edgeNotice svg{margin-top:2px}
+ .edgeSlots{gap:8px}
+ .edgeSlot{padding:10px 8px;gap:6px;border-radius:12px}
+ .edgeSlot .symbol{width:30px;font-size:1.18rem}.edgeSlot svg{display:none}
+ .slotInfo small{font-size:.675rem}.slotInfo small span{margin-inline:3px}
+ .slotInfo strong{font-size:.78rem}
+ .edgeSignals{padding:11px 4px;row-gap:9px;margin:10px 0 17px}
+ .edgeSignals>div{padding:0 4px}.edgeSignals small{font-size:.68rem}.edgeSignals b{font-size:.75rem}
+ .edgeEditBar{gap:11px}.nameInput{font-size:.82rem}
+ .edgeActions{gap:7px}.edgeActions .btn{padding:7px;gap:5px;font-size:.79rem;white-space:normal}
+ .edgeEditBar .edgeActions .btn{flex-direction:column}.edgeActions .btn svg{width:17px;height:17px}
+ .edgeTabs{margin-bottom:14px}
+ .edgeSaved .edgeActions .btn{flex-direction:row}
+ .edgeHeading h2{font-size:.94rem}
+ .edgeHeading select{font-size:.77rem}
+ .edgeHelp{padding:14px}
+ .esAssign .select select{font-size:.78rem}
+ #edgeLab .slider{font-size:.85rem}
+ .actions:has([data-act=edge-read]) .btn,.actions:has([data-act=edge]) .btn{white-space:normal;font-size:.79rem;padding-inline:5px}
+}
+@media(max-width:380px){
+ nav button,html[dir=ltr] nav button{font-size:.67rem}
+ .edgeSlot .symbol{width:23px}.edgeSlot{padding-inline:6px}
+ .slotInfo strong{font-size:.74rem}
+ .edgeAssignments:not(.rear){grid-template-columns:1fr}
+ .edgeTabs .btn{font-size:.68rem}
+ .edgeActions .btn{font-size:.71rem}
+}
