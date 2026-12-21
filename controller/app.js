@@ -10,7 +10,7 @@ const get=(key,d)=>{try{return JSON.parse(localStorage.getItem('gameyard.lab.'+k
 const save=(key,x)=>{try{localStorage.setItem('gameyard.lab.'+key,JSON.stringify(x));return true}catch{toast(t('تعذّر الحفظ في هذا المتصفح','Browser storage unavailable'));return false}};
 
 let en=get('en',false),page='live',model='ps5',source='none',pads=[],padSignature='',raw=blank(),hid=null,hidFrame=null,hidAt=0,hidRate=0,hidCount=0,hidStart=0,hidInfo=null,seq=0,rawRate=0,lastStamp=null;
-let demo=blank(),touches=new Map(),held=new Set(),dialog='',actionTimer,toastTimer,led='#acff32',effectsOn=false,rumbleOn=false;
+let demo=blank(),touches=new Map(),held=new Set(),dialog='',toastTimer,led='#acff32',effectsOn=false,rumbleOn=false;
 let lastFrame=0,lastRender=0,lastRateAt=0,frameCount=0,seen=[],down=[],peak=[0,0],dur=[],results={},history=[[],[]],sessionDate=Date.now(),pausedData=null,bench=null,config=settings(),ticket='',notes='',selectedReport=null;
 const t=(ar,english)=>en?english:ar;
 const real=()=>source!=='none'&&source!=='demo',ready=()=>source!=='none';
@@ -31,12 +31,14 @@ function toast(s){
   box.textContent=s;box.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>box.classList.remove('show'),3900);
 }
 function close(){
-  if(calibrating){calibrationToken++;restartRequired=true;calibrating=false}
+  const wasAdjusting=calibrating;
+  if(wasAdjusting){calibrationToken++;restartRequired=true;calibrating=false}
   if(dialog==='rumble')stopMotors();
-  if(dialog==='hardware'&&calibrating)stopHardware();
+  if(wasAdjusting)stopHardware();
   
   document.body.append($('toast'));$('toast').classList.remove('show');
-  $('modal').close();$('modal').innerHTML='';dialog='';bench=null;clearTimeout(actionTimer);clearVirtual();
+  $('modal').close();$('modal').innerHTML='';dialog='';bench=null;clearVirtual();
+  if(wasAdjusting)toast(t('أُلغيت المعايرة. أطفئ اليد بالكامل ثم أعد توصيلها قبل أي اختبار.','Adjustment cancelled. Fully power off and reconnect the controller before testing.'));
 }
 function pop(id,name,body){
   close();dialog=id;$('modal').innerHTML=`<div class="modalHead"><h2 id="modalTitle">${name}</h2>${tool('close','close',t('إغلاق','Close'))}</div><div class="modalBody">${body}</div>`;
@@ -388,7 +390,7 @@ function startTest(kind){
 }
 function sample(a,now){
  const b=bench;if(!b||b.complete)return;
- if(isHid()&&(!hidFrame||now-hidAt>500)){out('testMsg',t('توقفت بيانات اليد. تحقق من الاتصال وأعد الاختبار.','Controller reports stopped. Check connection and retry.'));b.complete=true;return}
+ if(isHid()&&(!hidFrame||now-hidAt>500)){toast(t('توقفت بيانات اليد. أعد الاتصال.','Reports stopped. Reconnect the controller.'));out('testMsg',t('توقفت بيانات اليد. تحقق من الاتصال وأعد الاختبار.','Controller reports stopped. Check connection and retry.'));b.complete=true;return}
  if(b.kind==='triggers'){
   for(let i=0;i<2;i++){
    const v=raw.buttons[6+i]||0;b.lo[i]=Math.min(b.lo[i],v);b.hi[i]=Math.max(b.hi[i],v);
@@ -410,14 +412,16 @@ function sample(a,now){
   if(now-b.start>=3000){
    b.complete=true;const measure=[rest(b.samples,0),rest(b.samples,2)];
    if(b.samples.length<35){out('testMsg',t('لم تصل عيّنات كافية. أبقِ الصفحة في الواجهة ثم أعد الاختبار.','Too few samples. Keep this tab active and retry.'));return}
-   if(measure.some(m=>m.peak>.32||m.noise>.08)||(b.isCenter&&measure.some(m=>m.noise>.02||m.bias>.25))){
+   const moved=measure.some(m=>m.peak>.32||m.noise>.08);
+   if(b.isCenter&&(moved||measure.some(m=>m.noise>.02||m.bias>.25))){
      out('testMsg',t('القراءة غير مستقرة أو بعيدة عن المركز. لم تُطبّق تغييرات. افحص العصاتين ثم أعد القياس.','Unstable or large offset. Nothing applied. Inspect the sticks and retry.'));return;
    }
    measure.forEach((m,i)=>{out('measure'+i,pct(m.bias,2));out('detail'+i,t('تذبذب ','Noise ')+pct(m.noise,2))});
    if(b.isCenter){
      config.offset=measure.flatMap(m=>[m.x,m.y]);out('testMsg',t('طُبّق المركز في المعاينة. أغلق النافذة ثم احفظ الإعدادات للاحتفاظ به.','Center applied to the preview. Close and save settings to keep it.'));
    }else{
-     results.drift=measure;out('testMsg',t('النتيجة هي بُعد متوسط موضع العصا عن المركز. قارنها بالمنطقة الميتة للعبتك.','This is the mean position’s distance from center. Compare it with your game’s dead zone.'));
+     results.drift=measure;results.unsteady=moved;
+     out('testMsg',moved?t('سجّلنا انحرافًا كبيرًا أو حركة أثناء القياس. كرّر الاختبار دون لمس العصاتين للتأكد.','Large offset or movement recorded. Repeat with both sticks released to confirm.'):t('النتيجة هي بُعد متوسط موضع العصا عن المركز. قارنها بالمنطقة الميتة للعبتك.','This is the mean position’s distance from center. Compare it with your game’s dead zone.'));
      markResults();
    }
    $('modal').querySelector('.row').insertAdjacentHTML('afterbegin',btn('finish','check',t('تم','Done'),'lime'));
@@ -425,18 +429,30 @@ function sample(a,now){
  }
  for(let i=0;i<2;i++){
   draw($('test'+i),a[i*2],a[i*2+1],history[i],b.round?b.zones[i]:null);
-  if(!b.round)out('measure'+i,pct(Math.hypot(a[i*2],a[i*2+1]),2));
+  if(!b.complete&&!b.round)out('measure'+i,pct(Math.hypot(a[i*2],a[i*2+1]),2));
  }
+}
+function recordPartial(message){
+ const slot=$('modal').querySelector('.modalBody>.row');
+ if(!slot||$('confirmPartial'))return;
+ slot.insertAdjacentHTML('beforebegin','<div id="confirmPartial">'+notice(message)+btn('partial','save',t('تسجيل النتيجة كما هي','Record as observed'),'lime')+'</div>');
+ $('confirmPartial').scrollIntoView({block:'nearest'});
 }
 function doneTest(){
  let b=bench;if(!b)return;
  if(b.complete)return;
  if(b.kind==='triggers'){
-  if(b.hi.some(v=>v<.05)){toast(t('اضغط كلا الزنادين لتسجيل القياس.','Squeeze both triggers before recording.'));return}
+  if(b.lo.some((v,i)=>v>b.hi[i]))return;
+  if(b.hi.some((v,i)=>v-b.lo[i]<.05)&&!b.confirmed){
+   recordPartial(t('لم نرصد تغيّرًا كافيًا في أحد الزنادين. إذا جرّبت كليهما، احفظ النطاق كما هو.','Little or no travel on one or both triggers. If both were tested, record the observed range.'));return
+  }
   results.triggers=b.hi.map((v,i)=>[b.lo[i],v]);
  }else{
   const measures=b.zones.map(circularity);
-  if(measures.some(v=>v.error===null)){toast(t('أكمل محيط الدائرتين أولًا.','Complete both circles first.'));return}
+  if(measures.some(v=>v.error===null)){
+   if(b.isRange){toast(t('أكمل محيط الدائرتين قبل ضبط المدى.','Complete both circles before adjusting range.'));return}
+   if(!b.confirmed){recordPartial(t('هناك دائرة غير مكتملة. يمكنك تسجيل نسبة التغطية دون تقدير خطأ القطاعات الناقصة.','Incomplete sweep. Record coverage only for the incomplete stick, with no error estimate.'));return}
+  }
   if(b.isRange){
    if(b.lo.some(v=>v>-.55)||b.hi.some(v=>v<.55)){toast(t('المدى ضيق جدًا. كرّر الحركة عند الحواف.','Travel too narrow. Sweep the outer edges again.'));return}
    config.min=b.lo;config.max=b.hi;
@@ -446,7 +462,7 @@ function doneTest(){
 }
 function markResults(){
  if(results.drift)out('driftResult',results.drift.map(x=>pct(x.bias)).join(' / '));
- if(results.round)out('roundResult',results.round.map(x=>pct(x.error)).join(' / '));
+ if(results.round)out('roundResult',results.round.map(x=>x.error===null?t('غير مكتمل','Incomplete'):pct(x.error)).join(' / '));
  if(results.triggers)out('triggersResult',results.triggers.map(x=>pct(x[1],0)).join(' / '));
  if(results.rumble!==undefined)out('rumbleResult',results.rumble?t('تم تأكيد الاهتزاز','Vibration felt'):t('لم يُشعر به','Not felt'));
 }
@@ -471,6 +487,8 @@ function reportMarkup(v,hard=false){
  ${line(t('ترتيب المحاور','Axis order'),v.axisOrder.map(k=>'A'+k).join(' / '))}
  ${line(t('الانحراف L / R','Drift L / R'),data(r.drift,x=>pct(x.bias,2)))}
  ${line(t('التذبذب L / R','Jitter L / R'),data(r.drift,x=>pct(x.noise,2)))}
+ ${r.unsteady?notice(t('لوحظ انحراف كبير أو حركة أثناء قياس السكون. يُنصح بإعادة الفحص.','Large offset or movement at rest. Repeat the measurement to confirm.')):''}
+ ${line(t('تغطية الدائرة L / R','Coverage L / R'),data(r.round,x=>pct(x.coverage,0)))}
  ${line(t('خطأ الدائرة L / R','Radial error L / R'),data(r.round,x=>pct(x.error,2)))}
  ${line(t('أقصى ضغط L / R','Peak triggers L / R'),v.buttons.length>=8?v.triggerMax.map(x=>pct(x)).join(' / '):'—')}
  ${line(t('مدى الزنادين L / R','Trigger range L / R'),data(r.triggers,x=>x.map(y=>pct(y)).join(' – ')))}
@@ -627,6 +645,7 @@ document.addEventListener('click',e=>{
   case 'expand':$('bench').classList.toggle('focus');el.setAttribute('aria-label',$('bench').classList.contains('focus')?t('تصغير العرض','Exit expanded view'):t('تكبير العرض','Expand view'));break;
   case 'run':if(bench){bench.start=performance.now();el.disabled=true;el.hidden=true;el.style.display='none'}break;
   case 'done':doneTest();break;
+  case 'partial':if(bench){bench.confirmed=true;doneTest()}break;
   case 'buzz':rumble();break;
   case 'silence':stopMotors();break;
   case 'felt':case 'missed':if(real()){results.rumble=a==='felt';close();markResults();toast(t('سُجلت النتيجة','Result recorded'))}break;
@@ -787,7 +806,7 @@ async function runAdjustment(){
   if(token!==calibrationToken)return;
   out('hwNote',t('أكّدت اليد اكتمال المعايرة المؤقتة. أعد فحص الانحراف والدائرة للتحقق من النتيجة.','Controller acknowledged the temporary adjustment. Repeat drift and circularity tests to check the result.'));
   $('hwProgress').value=1;
-  delete results.round;delete results.drift;
+  delete results.round;delete results.drift;delete results.unsteady;
  }catch(e){
   restartRequired=true;
   if(token===calibrationToken)out('hwNote',t('توقفت المعايرة لعدم اكتمال القياس أو عدم تأكيد اليد. أطفئ اليد بالكامل، ثم أعد توصيلها وحدّث الصفحة.','Incomplete measurement or missing controller confirmation. Fully power off the pad, reconnect it and reload this page.'));
