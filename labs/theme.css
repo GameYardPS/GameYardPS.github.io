@@ -171,3 +171,48 @@ body.cover{overflow:hidden}
  @page{margin:14mm}
 }
 @media(max-width:950px){.head nav{width:100%}.admin{justify-self:end}}
+
+/* Workshop entry */
+.workshop-link,.gy-access,.gy-access div,.repair-links{display:flex;align-items:center;gap:9px}
+.workshop-link{font-size:13px;font-weight:610;color:var(--lime);background:#1f2d19;border:1px solid #394e2d;padding:7px 12px;border-radius:10px;white-space:nowrap}
+.workshop-link:hover{background:#303d27}
+.gy-access{background:#182318;color:#dbedcd;border:1px solid #33462e;justify-content:space-between;margin-bottom:18px;padding:13px 18px;border-radius:12px;font-size:14px}
+.gy-access a,.gy-access svg{color:var(--lime)}
+.repair-hero{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);border:1px solid #3d5533;overflow:hidden;border-radius:18px;background:radial-gradient(ellipse at 18% 85%,#30512b 0%,transparent 55%),linear-gradient(110deg,#15231b,#151c1c 85%);margin-bottom:18px}
+.repair-copy{padding:28px clamp(20px,3vw,42px);z-index:1;align-self:center}
+.repair-copy>span,.boardView span{display:inline-block;color:var(--lime);font:600 12px var(--mono);letter-spacing:.14em}
+.repair-copy h2{margin:7px 0 4px;font-size:clamp(24px,2.4vw,32px);line-height:1.45}
+.repair-copy p{color:#c6d2ca;max-width:600px;font-size:15px;line-height:2}
+.repair-links{margin-top:18px;flex-wrap:wrap}
+.repair-links .btn{font-size:13px;padding:9px 14px}
+.repair-links .btn:not(.accent){background:#111916b0;border-color:#49594d}
+.repair-links .btn:not(.accent):hover{background:#2c3a2a;border-color:#6b805c}
+.boardView{display:block;position:relative;isolation:isolate;min-width:0;min-height:205px;background-image:linear-gradient(90deg,#e1ffc60e 1px,transparent 1px),linear-gradient(#e1ffc60e 1px,transparent 1px);background-size:25px 25px}
+.boardView img{position:absolute;width:96%;height:auto;left:4%;top:53%;transform:translateY(-50%) rotate(-10deg);border-radius:16px;clip-path:polygon(4% 14%,15% 14%,15% 7%,20% 7%,20% 4%,54% 4%,54% 7%,57% 7%,61% 11%,96% 11%,96% 32%,87% 39%,82% 49%,82% 61%,86% 69%,96% 76%,96% 95%,4% 95%);transition:transform .28s}
+.boardView:after{position:absolute;content:'';inset:0;background:linear-gradient(0deg,#101913d6,transparent 33%),linear-gradient(270deg,#17231c 1%,transparent 26%)}
+.boardView span{position:absolute;bottom:19px;left:22px;color:#ebfce6;font-size:11px;z-index:1;background:#0d150ddb;padding:7px 11px;border-radius:6px}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.boardView:hover img{transform:translateY(-50%) rotate(-7deg) scale(1.07)}}
+@media(min-width:951px) and (max-width:1230px){.head{gap:12px}.head nav{font-size:.82rem;gap:1.15vw}.head nav a{gap:5px;white-space:nowrap}.admin{gap:3px}.workshop-link{padding:7px;font-size:12px;gap:5px}.brand strong{font-size:1.5rem}.brand img{width:38px;height:38px}}
+@media(min-width:951px) and (max-width:1040px){.head nav a svg{display:none}}
+@media(max-width:950px){.repair-hero{grid-template-columns:minmax(0,1.4fr) minmax(210px,1fr)}.boardView img{width:119%;left:-6%}.repair-copy{padding:22px 20px}.repair-links .btn{font-size:12px;padding:8px 10px}.repair-links{gap:7px}}
+@media(max-width:640px){
+ .head .workshop-link{font-size:11px;gap:5px;padding:7px 9px}.workshop-link svg{width:16px}.head .admin{gap:2px}
+ .head .square{width:31px}
+ .repair-hero{display:block;border-radius:15px;margin-bottom:12px}
+ .repair-copy{position:relative;padding:18px}
+ .repair-copy p{font-size:13px;line-height:1.8;max-width:70%;color:#dce9de}
+ .repair-copy>span{font-size:10px;letter-spacing:.12em}
+ .repair-copy h2{font-size:23px;margin:5px 0}
+ .repair-links{display:grid;grid-template-columns:1fr 1fr;margin-top:14px}
+ .repair-links .btn{min-height:42px;font-size:12px}
+ .boardView{position:absolute;top:0;left:0;width:37%;height:calc(100% - 120px);min-height:0;pointer-events:none}
+ .boardView img{width:152%;left:-50%;top:50%}
+ .boardView span{display:none}.boardView:after{background:linear-gradient(270deg,#19261c,transparent 45%),linear-gradient(0deg,#1a2b1b,transparent 50%)}
+ .gy-access{font-size:12px;padding:10px 12px}.gy-access div{gap:6px}
+}
+@media(max-width:380px){.head .brand strong{font-size:1.25rem}.head .brand{gap:5px}.head .workshop-link{padding:7px}.workshop-link svg{display:none}.head .square{width:27px}.head .admin{gap:1px}.head .brand img{width:30px;height:30px}.repair-copy{padding:14px}.repair-copy p{max-width:75%}.head nav a{font-size:10px}}
+@media print{.repair-hero,.gy-access,.workshop-link{display:none}}
+
+.boardView{overflow:hidden;mask-image:linear-gradient(90deg,#000 80%,transparent)}
+.boardView img{transform:translateY(-50%) rotate(-7deg)}
+@media(max-width:640px){.boardView{mask-image:linear-gradient(90deg,#000 72%,transparent),linear-gradient(0deg,transparent,#000 36%);mask-composite:intersect}}

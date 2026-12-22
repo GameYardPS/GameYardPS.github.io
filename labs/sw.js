@@ -1,6 +1,6 @@
 // Offline shell, restricted to this directory and to the assets listed here.
-const key='gameyard-labs-v1.0.0';
-const assets=['./','index.html','app.js','sound.js','devices.js','screen.js','keyboard.js','headset.js','common.js','verify-key.js','theme.css','alexandria.woff','barlow.woff','gameyard.jpg'];
+const key='gameyard-labs-v1.1.0-r1';
+const assets=['./','index.html','app.js','sound.js','devices.js','screen.js','keyboard.js','headset.js','common.js','verify-key.js','theme.css','alexandria.woff','barlow.woff','gameyard.jpg','repair/board-cover.webp'];
 const allowed=new Set(assets.map(path=>new URL(path,self.registration.scope).href));
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(key);

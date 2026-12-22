@@ -1,0 +1,84 @@
+GameYard Labs 1.1.0 | Workshop  /  Reference sources
+
+1. Diode reference readings (diodes.js) and hdmi-edm010.webp
+Console Diode Readings by koznov & contributors
+https://github.com/koznov/console-diode-readings/tree/21214dbc004c9d91d979072cfc9e0e010aabad3b
+HDMI annotated readings for EDM-010 credited by that project to Matt Coleman.
+The HDMI measurements have been selected, reordered by pin number and grouped
+by device. Community observations are approximate. They are not manufacturer
+specifications. The HDMI image was converted to lossless WebP for web delivery. The pin
+highlight is a runtime overlay. The data, the image and these adaptations
+are distributed under CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+Full upstream notice is reproduced below. No upstream JS implementation used.
+
+2. Sony EDM-010 motherboard photos A and B by FritzchensFritz
+CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+https://commons.wikimedia.org/wiki/File:Sony@Motherboard@Side_A@EDM-010_(50980097732).jpg
+https://commons.wikimedia.org/wiki/File:Sony@Motherboard@Side_B@EDM-010_(50980097077).jpg
+Original photos each contain three panels. The colour panels are packaged
+as individual WebP images and a small preview. Navigation landmarks and descriptions added by GameYard.
+Photo landmarks show regions only. No implied electrical connectivity.
+https://www.ifixit.com/Teardown/PlayStation%2B5%2BTeardown/138280
+https://ironmodgaming.com/tools/board-view/
+
+3. Power and video resources
+https://www.playstation.com/ar-sa/support/hardware/ps5-power-issues/
+https://www.playstation.com/ar-sa/support/hardware/ps5-ps4-power-indicator-lights/
+https://www.playstation.com/ar-sa/support/hardware/ps5-picture-sound-issues/
+https://www.playstation.com/content/dam/global_pdc/en/corporate/support/manuals/ps5-docs/2000ab/CFI-20XX_PS5_Safety_Guide_Web%24en.pdf
+https://media.fluke.com/c76bf351-08cb-414e-90f8-b10800c17061_original%20file.pdf#page=27
+https://kasynparts.com/ps5-standby-voltages-diode-readings-component-level-troubleshooting-guide/
+Rail names are indicative and vary by revision. No values are a diagnosis.
+Official, supplier and community documentation is linked only. GameYard is
+independent of device manufacturers and does not provide an official schematic.
+Reference directory and source review dated 22 December 2026.
+
+------------------------------------------------------------------------
+Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+=======================================================================
+
+This license applies to the DATA in this repository — the diode readings in
+`data/` (catalog.json and files under data/consoles/), any photographs in
+`assets/photos/`, and the descriptive prose in README.md and CONTRIBUTING.md
+describing the readings. The site SOURCE CODE (HTML/CSS/JS/SVG and build glue)
+is separately licensed under the MIT License — see the LICENSE file.
+
+---------------------------------------------------------------------------
+License summary (human-readable; the full legal code below is controlling)
+---------------------------------------------------------------------------
+
+You are free to:
+
+  Share — copy and redistribute the material in any medium or format.
+  Adapt — remix, transform, and build upon the material for any purpose,
+         even commercially.
+
+Under the following terms:
+
+  Attribution — You must give appropriate credit, provide a link to the
+               license, and indicate if changes were made. You may do so in
+               any reasonable manner, but not in any way that suggests the
+               licensor endorses you or your use.
+
+  ShareAlike — If you remix, transform, or build upon the material, you
+               must distribute your contributions under the same license as
+               the original.
+
+  No additional restrictions — You may not apply legal terms or technological
+               measures that legally restrict others from doing anything the
+               license permits.
+
+---------------------------------------------------------------------------
+Full legal code
+---------------------------------------------------------------------------
+
+The full, authoritative text of the Creative Commons Attribution-ShareAlike
+4.0 International legal code is maintained by Creative Commons at:
+
+    https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+It is incorporated here by reference. In the event of any difference between
+the summary above and the full legal code at that URL, the full legal code
+controls. By submitting readings to this repository (via pull request or
+issue), you agree your contribution is licensed under CC BY-SA 4.0.

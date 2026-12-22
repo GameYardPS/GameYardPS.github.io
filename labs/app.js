@@ -17,6 +17,21 @@ const pages={
 };
 const labKeys=['sound','screen','mouse','keyboard','console','pad'];
 const destination=k=>k==='pad'?'https://gameyardps.github.io/controller/':'#'+k;
+// The Windows-hosted interface includes its own repair module.
+const inWindows=!!document.querySelector('.gy-desktop-strip');
+const repairIcon='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 6.5 3 3L22 5a6 6 0 0 1-7.7 7.7l-8.1 8.1a2.2 2.2 0 0 1-3.1-3.1l8.1-8.1A6 6 0 0 1 19 2z"/><path d="m5 19 .1-.1"/></svg>';
+const repairHeader=inWindows?'':'<a class="workshop-link" href="./repair/">'+repairIcon+'الصيانة</a>';
+function repairBanner(){
+ if(inWindows)return '';
+ return `<section class="repair-hero" aria-labelledby="repair-entry">
+ <div class="repair-copy"><span dir="ltr">GAMEYARD &nbsp;/&nbsp; REPAIR LAB</span>
+ <h2 id="repair-entry"><a href="./repair/">مختبر الصيانة</a></h2>
+ <p>استكشف وجهي لوحة PS5 بإصدار <bdi>EDM-010</bdi>، وقارن قراءات HDMI والطاقة قبل الإصلاح وبعده.</p>
+ <div class="repair-links"><a class="btn accent" href="./repair/">فتح المختبر <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12H3m7-7-7 7 7 7"/></svg></a><a class="btn" href="./repair/#hdmi">فحص HDMI</a><a class="btn" href="./repair/#power">الطاقة والأعطال</a><a href="./repair/#library" class="btn">مراجع الصيانة</a></div></div>
+ <a class="boardView" href="./repair/#board" aria-label="خريطة لوحة PS5"><img src="./repair/board-cover.webp" width="492" height="430" alt="" decoding="async"><span dir="ltr">PS5 &nbsp; / &nbsp; EDM-010</span></a>
+ </section>`;
+}
+
 const logo=`<a class="brand" dir="ltr" href="#labs" aria-label="مختبرات GameYard"><img src="gameyard.jpg" width="42" height="42" alt=""><strong>GAME<span>YARD</span></strong></a>`;
 const historyRows=()=>{const data=read('saved',[]);return Array.isArray(data)?data.filter(v=>pages[v?.lab]?.[4]&&Array.isArray(v.checks)&&Array.isArray(v.metrics)):[]};
 let page='',session=null,tool=null,display=null,token=0;
@@ -28,7 +43,7 @@ function navigate(){
  document.title='GameYard | '+heading;
  $('top').innerHTML=`<div class="wrap head">${logo}
  <nav>${labKeys.map(k=>`<a href="${destination(k)}" ${k===page?'aria-current="page"':''}>${icon(k,19)}${pages[k][0]}</a>`).join('')}</nav>
- <div class="admin"><a class="square" href="#labs" title="كل المختبرات" aria-label="كل المختبرات">${icon('labs')}</a><a class="square" href="#reports" title="التقارير" aria-label="التقارير">${icon('file')}</a><button data-go="guide" class="square" aria-label="دليل الاستخدام">${icon('info')}</button></div></div>`;
+ <div class="admin">${repairHeader}<a class="square" href="#labs" title="كل المختبرات" aria-label="كل المختبرات">${icon('labs')}</a><a class="square" href="#reports" title="التقارير" aria-label="التقارير">${icon('file')}</a><button data-go="guide" class="square" aria-label="دليل الاستخدام">${icon('info')}</button></div></div>`;
  $('main').innerHTML=`<div class="intro"><div><div class="eyebrow" dir="ltr">${tag}</div><h1>${heading}</h1><p>${desc}</p></div>
  <div class="tools">${factory?btn('reset','reset','جلسة جديدة')+btn('report','file','تقرير الفحص','accent'):page!=='labs'?'<a class="btn" href="#labs">'+icon('labs')+'المختبرات</a>':'<a class="btn accent" href="#verify">'+icon('verify')+'التحقق من شهادة</a>'}</div></div><div id="lab"></div><section id="checkArea"></section>`;
  $('footer').innerHTML=`<span>${icon('lock',16)} القياسات تبقى على جهازك</span><div><a href="#verify">التحقق من شهادة</a><button data-go="sources">المراجع</button><b dir="ltr">GameYard · Tripoli</b></div>`;
@@ -38,9 +53,13 @@ function navigate(){
   tool=factory({session,renderChecks,report,observe,selected:(item)=>session.states[item]||0,grade,setModel:name=>{session.model=name;if($('model'))$('model').value=name}});
   tool.init();renderChecks();
  }else if(page==='labs'){
-  $('lab').innerHTML=`<div class="gallery">${labKeys.map(k=>`<a href="${destination(k)}" class="box labCard"><div class="tile">${icon(k,34)}</div><small dir="ltr">${pages[k][2]}</small><h2>${pages[k][1]}</h2><p>${pages[k][3]}</p></a>`).join('')}</div>`;
+  $('lab').innerHTML=`${repairBanner()}<div class="gallery">${labKeys.map(k=>`<a href="${destination(k)}" class="box labCard"><div class="tile">${icon(k,34)}</div><small dir="ltr">${pages[k][2]}</small><h2>${pages[k][1]}</h2><p>${pages[k][3]}</p></a>`).join('')}</div>`;
  }else if(page==='reports')savedView();
  else verification(code,token);
+ if(!inWindows&&(page==='console'||page==='reports')){
+  const reports=page==='reports';
+  $('lab').insertAdjacentHTML('beforebegin',`<div class="gy-access"><div>${repairIcon}<strong>${reports?'تقارير صيانة اللوحات':'فحص مكوّنات اللوحة'}</strong></div><a href="./repair/${reports?'#history':''}" target="_blank" rel="noopener">${reports?'سجل الورشة':'مختبر الصيانة'} ↗</a></div>`);
+ }
  window.scrollTo(0,0);
 }
 function observe(k,v){session.facts[k]=String(v)}

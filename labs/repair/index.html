@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="مختبر GameYard للصيانة في طرابلس. استعرض لوحة PS5 EDM-010 وسجّل قراءات HDMI والطاقة وصور الإصلاح على جهازك.">
+<meta name="theme-color" content="#101716">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; worker-src 'self'; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<title>GameYard • مختبر الصيانة</title>
+<link rel="icon" href="../gameyard.jpg">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="workshop.css">
+
+<script type="module" src="workshop.js"></script>
+</head>
+<body>
+<header class="top"><div class="frame mast">
+<a class="brand" href="../#labs" dir="ltr"><img width="44" height="44" alt="" src="../gameyard.jpg"><div>GAME<span>YARD</span><small>REPAIR LAB</small></div></a>
+<a class="textLink" href="../#labs">كل المختبرات</a>
+<span id="saveState" role="status">الحفظ المحلي</span>
+<button class="btn" id="newCase">＋ فحص جديد</button><a class="btn green" href="#report">تقرير الصيانة</a>
+</div></header>
+<main class="frame">
+<div id="failure" class="warn" role="alert" hidden></div>
+<div class="setup">
+<div class="titleArea"><div class="eyebrow" id="number" dir="ltr"></div><h1>مختبر الصيانة</h1></div>
+<label>الجهاز وإصدار اللوحة<select id="model" dir="ltr"></select></label>
+<label id="variantBox" hidden>رقم اللوحة المطبوع<input id="variant" maxlength="24" dir="ltr" placeholder="EDM-0xx"></label>
+<label>العَرَض<select id="issue"></select></label>
+<label>رمز الفحص<input id="ticket" maxlength="32" autocomplete="off" placeholder="دون اسم أو هاتف" dir="auto"></label>
+</div>
+<div class="tabstrip" id="tabs" role="navigation" aria-label="أقسام الورشة"></div>
+<div id="stage"></div>
+<noscript>فعّل جافاسكربت في المتصفح لتشغيل مختبر الصيانة.</noscript>
+</main>
+<div id="toast" role="status" hidden></div>
+<div id="sheet" hidden></div>
+<footer class="frame"><span dir="ltr">GAMEYARD • REPAIR LAB 1.1</span><a href="REPAIR-NOTICES.txt" target="_blank" rel="noopener">مصادر القياسات والصور والتراخيص ↗</a><span id="availability" role="status">التحقق من حفظ الملفات…</span><span>القياسات يدوية · التخزين في هذا المتصفح</span></footer>
+</body>
+</html>
