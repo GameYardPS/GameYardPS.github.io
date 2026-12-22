@@ -1,5 +1,5 @@
 // Offline shell, restricted to this directory and to the assets listed here.
-const key='gameyard-controller-v1.1.0';
+const key='gameyard-controller-v1.1.1';
 const assets=['./','index.html','app.js','core.js','pad.js','ui.js','temporary.js','style.css','edge.js','edge-codec.js','edge.css','alexandria.woff','barlow.woff','gameyard.jpg'];
 const allowed=new Set(assets.map(path=>new URL(path,self.registration.scope).href));
 self.addEventListener('install',e=>e.waitUntil((async()=>{

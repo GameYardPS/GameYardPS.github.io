@@ -118,7 +118,7 @@ function render(){
   let body=({live:livePage,cal:calPage,custom:customPage,studio:studioPage,edge:edgeLab.html,diagnostics:edgeLab.diagnostics,reports:reportsPage})[page]();
   $('main').innerHTML=`<div class="wrap"><div class="intro"><div class="introText"><div class="headline"><h1>${head}</h1>${status}</div><p id="description" dir="auto">${esc(explain)}</p></div>
   <div class="actions">${primary}${extra}</div></div>${chooser?'<div class="devices">'+chooser+'</div>':''}${body}</div>`;
-  $('foot').innerHTML=`<div class="wrap bottom"><span>${icon('lock',15)}${t('تُعالَج بيانات اليد على جهازك فقط','Controller data stays on this device')}</span><div><button data-act="help">${t('دليل الاستخدام','Guide')}</button><button data-act="links">${t('مشاريع GitHub','GitHub projects')}</button><b dir="ltr">GameYard · Tripoli</b></div></div>`;
+  $('foot').innerHTML=`<div class="wrap bottom"><span>${icon('lock',15)}${t('تُعالَج بيانات اليد على جهازك فقط','Controller data stays on this device')}</span><div><button data-act="help">${t('دليل الاستخدام','Guide')}</button><button data-act="links">${t('مشاريع GitHub','GitHub projects')}</button><a dir="ltr" href="../labs/#labs" class="green">GameYard Labs</a></div></div>`;
   const nav=document.querySelector('nav'),tab=nav.querySelector('[aria-current]');
   if(tab&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft+=tab.getBoundingClientRect().left+tab.offsetWidth/2-window.innerWidth/2;
   lastRender=0;history=[[],[]];paint(performance.now(),true);
