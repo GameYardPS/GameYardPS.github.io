@@ -1,0 +1,1 @@
+window.GY_SERVER="";
