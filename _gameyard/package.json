@@ -1,0 +1,20 @@
+{
+  "name": "gameyard-fix",
+  "private": true,
+  "devDependencies": {
+    "wrangler": "4.92.0"
+  },
+  "scripts": {
+    "deploy": "wrangler deploy"
+  },
+  "cloudflare": {
+    "bindings": {
+      "GY_SETUP": {
+        "description": "ضع مفتاحًا سريًا عشوائيًا من 32 حرفًا على الأقل. استخدمه لتعيين المالك عبر /setup ثم احذفه من إعدادات الخدمة. لا تشاركه مع أي شخص."
+      },
+      "DB": {
+        "description": "قاعدة بيانات خاصة بالطلبات والموظفين. اختر قاعدة جديدة."
+      }
+    }
+  }
+}
