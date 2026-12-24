@@ -1,0 +1,15 @@
+CACHE MANIFEST
+# GameYard PS4 14.05 chain / GamerReady op1 947f9b9
+
+CACHE:
+./
+index.html
+load.html
+js/chain_1405.js?v=947f9b9
+js/rpc_worker_1405.js
+fonts/f1405.ttf
+bin/goldhen.bin
+bin/hen.bin
+
+NETWORK:
+*

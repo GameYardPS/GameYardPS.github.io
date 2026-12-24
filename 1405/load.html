@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" manifest="cache.appcache">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GameYard | PS4 14.05 Loader</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#000;color:#fff;font:14px/1.6 "Courier New",Courier,monospace}
+  #brand{padding:16px 24px;border-bottom:1px solid #1a1a1a;color:#a9ff70;letter-spacing:.16em;text-transform:uppercase}
+  #brand b{color:#fff}.wrap{height:calc(100% - 60px);display:flex;align-items:center;justify-content:center;text-align:center}
+  #spin{width:46px;height:46px;border:4px solid #1a1a1a;border-top-color:#a9ff70;border-radius:50%;animation:spin 1s linear infinite}
+  #msg{display:none;color:#ff646e;font-size:16px}.done #spin,.fail #spin{display:none}.fail #msg{display:block}
+  #success{display:none;flex-direction:column;align-items:center;gap:14px}.done #success{display:flex}
+  #success-check{width:72px;height:72px;border-radius:50%;background:#a9ff70;color:#07110a;display:flex;align-items:center;justify-content:center;font:bold 40px Arial}
+  #success-label{color:#a9ff70;font:bold 22px Arial;letter-spacing:.1em}.success-sub{color:#809383;font-size:11px}
+  #state,#out{display:none}.log .wrap{display:block;padding:24px;text-align:left}.log #state{display:block;color:#a9ff70;font-weight:bold;margin-bottom:12px}.log #out{display:block;white-space:pre-wrap;background:#0a0a0a;border:1px solid #1a1a1a;padding:14px;height:calc(100vh - 130px);overflow:auto;font-size:12px}.ok{color:#a9ff70}.bad{color:#ff646e}.warn{color:#ffd166}
+  @keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="brand"><b>GameYard</b> • PS4 14.05 • 0944227117</div>
+<div class="wrap">
+  <div id="spin"></div>
+  <div id="msg">Jailbreak failed — restart the console and try again.</div>
+  <div id="success"><div id="success-check">✓</div><div id="success-label">JAILBREAK SUCCESSFUL</div><div class="success-sub">GoldHEN / HEN loaded</div></div>
+  <div id="state"></div><div id="out"></div>
+</div>
+<script>
+(function(){
+  var q=location.search||location.hash.slice(1), p=new URLSearchParams(q), kind=p.get("payload")==="hen"?"hen":"goldhen";
+  window.selectedPayload=kind;
+  window.grT=function(k){return k==="jb_failed"?"Jailbreak failed — restart the console and try again.":k;};
+  window.addEventListener("error",function(e){var m=document.getElementById("msg");if(m&&e&&e.message)m.textContent="Loader error: "+e.message;});
+  var s=document.createElement("script");s.src="./js/chain_1405.js?v=947f9b9";s.onerror=function(){document.body.className="fail";};document.body.appendChild(s);
+})();
+</script>
+</body>
+</html>

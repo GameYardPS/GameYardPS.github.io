@@ -1,0 +1,14 @@
+{
+  "source_repository": "https://github.com/GamerReady/op1",
+  "source_commit": "947f9b9815d51eeeea4390906e0ca11ee50c09f0",
+  "source_site": "https://gamerready.github.io/op1/",
+  "firmware": "14.05",
+  "modified_files": ["index.html", "load.html", "cache.appcache", "NOTICE-1405.md", "UPSTREAM.json"],
+  "runtime_sha256": {
+    "js/chain_1405.js": "d0123cb3610ec8bbf1b6520f56ef87153d32ca35ba6a9ce82b17a1b8032288b1",
+    "js/rpc_worker_1405.js": "9e1eaeab25b78a6d1ed262c91de2f6688d5ff4c907813d1caa148ff9aeeb6240",
+    "fonts/f1405.ttf": "2efdae542f366a838a5750fcfceba685e370e6fa70b5b0f86b3118ff9cf2abac",
+    "bin/goldhen.bin": "490516bbc1fae8faffd3c7b923041dba15e6838829d3339592fc71348e773142",
+    "bin/hen.bin": "32f97d7ae665975a082a683dc97a9ed2aeb95241d1a18a90eaca19953cb6bceb"
+  }
+}
