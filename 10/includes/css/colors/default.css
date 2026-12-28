@@ -1,20 +1,20 @@
 #ps-logo {
-    fill: #3b82f6 !important;
+    fill: #bcff16 !important;
 }
 
 
 #initial-screen.compact{
-    background-color: #1f2937 !important;
+    background-color: #10231b !important;
 }
 
 input[type="radio"]:checked {
     border: none;
-    background: #3B82F6;
+    background: #bcff16;
 }
 
 .fwSelected {
     border-radius: 5px;
-    background-color: #2563eb;
+    background-color: #257144;
     color: white;
 }
 
@@ -24,7 +24,7 @@ input[type="radio"]:checked {
 
 /* Thumb of the scrollbar */
 ::-webkit-scrollbar-thumb {
-    background: #2563eb;
+    background: #257144;
     border-radius: 10px;
 }
 
@@ -53,26 +53,26 @@ input[type="radio"]:checked {
 }
 
 .category-homebrew {
-    background-color: #354a42 !important;
-    color: #81b29a !important;
+    background-color: #173e30 !important;
+    color: #a6dfba !important;
     border: none !important;
 }
 
 /* Background Colors */
 .bg-gray-900 {
-    background-color: #111827;
+    background-color: #060e0b;
 }
 
 .bg-gray-800 {
-    background-color: #1f2937;
+    background-color: #10231b;
 }
 
 .bg-gray-700 {
-    background-color: #374151;
+    background-color: #244234;
 }
 
 .bg-gray-700\/60 {
-    background-color: rgba(55, 65, 81, 0.6);
+    background-color: rgba(39, 68, 48, 0.6);
 }
 
 /* 60% opacity */
@@ -100,7 +100,7 @@ input[type="radio"]:checked {
 }
 /* 20% opacity */
 .bg-blue-600 {
-    background-color: #2563eb;
+    background-color: #257144;
 }
 
 .bg-red-600 {
@@ -112,7 +112,7 @@ input[type="radio"]:checked {
 }
 
 .bg-gray-50 {
-    background-color: #f9fafb;
+    background-color: #f1f9f3;
 }
 
 /* Text Colors */
@@ -145,12 +145,12 @@ input[type="radio"]:checked {
 
 /* 80% opacity */
 .text-gray-600 {
-    color: #4b5563;
+    color: #b4c8ba;
 }
 
 /* For hover states */
 .text-blue-500 {
-    color: #3b82f6;
+    color: #bcff16;
 }
 
 
@@ -177,7 +177,7 @@ input[type="radio"]:checked {
 }
 
 .border-blue-500 {
-    border-color: #3b82f6;
+    border-color: #bcff16;
 }
 
 .border-yellow-500\/50 {
@@ -189,17 +189,17 @@ input[type="radio"]:checked {
 }
 
 .border-gray-200 {
-    border-color: #e5e7eb;
+    border-color: #dbeee0;
 }
 
 .border-gray-700 {
-    border-color: #374151;
+    border-color: #244234;
 }
 
 
 /* Hover States */
 .hover\:bg-gray-700:hover {
-    background-color: #374151;
+    background-color: #244234;
 }
 
 .hover\:text-white:hover {
@@ -211,19 +211,19 @@ input[type="radio"]:checked {
 }
 
 .hover\:bg-blue-700:hover {
-    background-color: #1d4ed8;
+    background-color: #175c37;
 }
 
 .hover\:text-gray-600:hover {
-    color: #4b5563;
+    color: #b4c8ba;
 }
 
 .hover\:border-gray-300:hover {
-    border-color: #d1d5db;
+    border-color: #d1eadc;
 }
 
 .hover\:bg-blue-500\/40:hover {
-    background-color: rgba(59, 130, 246, 0.4);
+    background-color: rgba(105, 189, 54, 0.4);
 }
 
 /* 40% opacity */
@@ -231,24 +231,24 @@ input[type="radio"]:checked {
 
 /* Focus States */
 .focus-within\:border-blue-500:focus-within {
-    border-color: #3b82f6;
+    border-color: #bcff16;
 }
 
 .focus\:ring-2:focus {
-    box-shadow: 0 0 0 2px #60a5fa;
+    box-shadow: 0 0 0 2px #ccff51;
 }
 
 /* Ring effect */
 .focus\:ring-blue-400:focus {
-    box-shadow: 0 0 0 2px #60a5fa;
+    box-shadow: 0 0 0 2px #ccff51;
 }
 
 /* Accent Color for Radio/Checkbox */
 .accent-blue-500 {
-    accent-color: #3b82f6;
+    accent-color: #bcff16;
 }
 .tabs ul {
-    border-color: #374151;
+    border-color: #244234;
 }
 
 .tabs button {
@@ -259,13 +259,13 @@ input[type="radio"]:checked {
 }
 
 .tabs button[aria-selected="true"] {
-    border-color: #3b82f6;
-    color: #3b82f6;
-    border-bottom: 1px solid #3b82f6;
+    border-color: #bcff16;
+    color: #bcff16;
+    border-bottom: 1px solid #bcff16;
 }
 
 .tabs button:not([aria-selected="true"]):hover {
-    color: #4b5563;
-    border-color: #d1d5db;
+    color: #b4c8ba;
+    border-color: #d1eadc;
     /* Approximation for gray-300 */
 }

@@ -5,15 +5,15 @@
    page-kind class on <body> would not survive the first state change. */
 
 :root {
-  --bg: #0b0d10;
-  --panel: #0e1116;
-  --sunk: #11151b;
-  --line: #1e2732;
+  --bg: #060e0b;
+  --panel: #0d1c16;
+  --sunk: #11221a;
+  --line: #274437;
 
-  --fg: #c8ced8;
-  --bright: #e6ebf2;
-  --dim: #7c8798;
-  --faint: #4d5765;
+  --fg: #d5e5da;
+  --bright: #f3fff8;
+  --dim: #aebfb5;
+  --faint: #92a79a;
 
   --ok: #7fd0a0;
   --bad: #d08a7f;
@@ -68,6 +68,7 @@ body {
 /* --- landing page ------------------------------------------------------- */
 
 .shell {
+  background-image: radial-gradient(ellipse at 34% 45%, rgba(118, 225, 59, .095), transparent 52%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -81,8 +82,9 @@ body {
   width: 225px;
   max-width: 48vw;
   height: auto;
-  border: 1px solid rgba(98,215,45,.3);
-  border-radius: 16px;
+  border: 1px solid rgba(188,255,22,.3);
+  border-radius: 50%;
+  box-shadow: 0 0 48px rgba(152,255,37,.10);
 }
 
 .panel {
@@ -94,18 +96,18 @@ body {
   width: 84px;
   height: 84px;
   object-fit: cover;
-  border: 2px solid #62d72d;
+  border: 2px solid #bcff16;
   border-radius: 50%;
   margin-bottom: 15px;
-  box-shadow: 0 5px 26px rgba(98,215,45,.25);
+  box-shadow: 0 5px 26px rgba(188,255,22,.25);
 }
 
-.engine-name { color: #62d72d; }
-.byline a { color: #c8ced8; text-decoration: none; }
+.engine-name { color: #bcff16; }
+.byline a { color: #d5e5da; text-decoration: none; }
 .byline { direction: ltr; right: 11px; line-height: 1.5; text-align: center; }
 .pick { text-align: right; }
-.pick input { accent-color: #62d72d; }
-.pick .btn { background: #62d72d; color: #07110a; border-color: #62d72d; }
+.pick input { accent-color: #bcff16; }
+.pick .btn { background: #bcff16; color: #07110a; border-color: #bcff16; }
 .pick .btn:disabled { opacity: .4; cursor: default; }
 .lede { line-height: 1.8; }
 
@@ -131,7 +133,7 @@ body {
 }
 
 .opt:hover {
-  border-color: #2b3a4c;
+  border-color: #355849;
 }
 
 .opt input {
@@ -320,7 +322,7 @@ body.log #out {
 }
 
 code {
-  color: #9fb3d0;
+  color: #b9e0ca;
 }
 
 /* GameYard PS4 readability fixes for the built-in browser */

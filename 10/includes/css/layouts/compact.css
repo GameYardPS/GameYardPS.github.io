@@ -29,7 +29,7 @@ label {
 
 #ps-logo {
     /* This overrides the fill="#f72585" in your HTML */
-    fill: #3b82f6 !important;
+    fill: #bcff16 !important;
 }
 
 /* Custom radio button styling for better compatibility */
@@ -46,7 +46,7 @@ input[type="radio"] {
 
 input[type="radio"]:checked {
     border: none;
-    background: #3B82F6;
+    background: #bcff16;
 }
 
 
@@ -57,8 +57,8 @@ input[type="radio"]:checked {
 
 .fwSelected {
     border-radius: 5px;
-    /* border-bottom: 2px solid #2563eb; */
-    background-color: #2563eb;
+    /* border-bottom: 2px solid #257144; */
+    background-color: #257144;
     color: white;
 }
 
@@ -87,7 +87,7 @@ input[type="radio"]:checked {
 
 /* Thumb of the scrollbar */
 ::-webkit-scrollbar-thumb {
-    background: #2563eb;
+    background: #257144;
     border-radius: 10px;
 }
 
@@ -144,19 +144,19 @@ html {
 
 /* Background Colors */
 .bg-gray-900 {
-    background-color: #111827;
+    background-color: #060e0b;
 }
 
 .bg-gray-800 {
-    background-color: #1f2937;
+    background-color: #10231b;
 }
 
 .bg-gray-700 {
-    background-color: #374151;
+    background-color: #244234;
 }
 
 .bg-gray-700\/60 {
-    background-color: rgba(55, 65, 81, 0.6);
+    background-color: rgba(39, 68, 48, 0.6);
 }
 
 /* 60% opacity */
@@ -185,7 +185,7 @@ html {
 
 /* 20% opacity */
 .bg-blue-600 {
-    background-color: #2563eb;
+    background-color: #257144;
 }
 
 .bg-red-600 {
@@ -197,7 +197,7 @@ html {
 }
 
 .bg-gray-50 {
-    background-color: #f9fafb;
+    background-color: #f1f9f3;
 }
 
 /* Used in tabs, though often overridden */
@@ -233,12 +233,12 @@ html {
 
 /* 80% opacity */
 .text-gray-600 {
-    color: #4b5563;
+    color: #b4c8ba;
 }
 
 /* For hover states */
 .text-blue-500 {
-    color: #3b82f6;
+    color: #bcff16;
 }
 
 /* For active tabs/focus */
@@ -693,7 +693,7 @@ html {
 }
 
 .border-blue-500 {
-    border-color: #3b82f6;
+    border-color: #bcff16;
 }
 
 .border-yellow-500\/50 {
@@ -705,11 +705,11 @@ html {
 }
 
 .border-gray-200 {
-    border-color: #e5e7eb;
+    border-color: #dbeee0;
 }
 
 .border-gray-700 {
-    border-color: #374151;
+    border-color: #244234;
 }
 
 
@@ -872,7 +872,7 @@ html {
 
 /* Hover States */
 .hover\:bg-gray-700:hover {
-    background-color: #374151;
+    background-color: #244234;
 }
 
 .hover\:text-white:hover {
@@ -892,20 +892,20 @@ html {
 }
 
 .hover\:bg-blue-700:hover {
-    background-color: #1d4ed8;
+    background-color: #175c37;
 }
 
 .hover\:text-gray-600:hover {
-    color: #4b5563;
+    color: #b4c8ba;
 }
 
 .hover\:border-gray-300:hover {
-    border-color: #d1d5db;
+    border-color: #d1eadc;
 }
 
 /* Approximation for gray-300 */
 .hover\:bg-blue-500\/40:hover {
-    background-color: rgba(59, 130, 246, 0.4);
+    background-color: rgba(105, 189, 54, 0.4);
 }
 
 /* 40% opacity */
@@ -913,23 +913,23 @@ html {
 
 /* Focus States */
 .focus-within\:border-blue-500:focus-within {
-    border-color: #3b82f6;
+    border-color: #bcff16;
 }
 
 .focus\:ring-2:focus {
-    box-shadow: 0 0 0 2px #60a5fa;
+    box-shadow: 0 0 0 2px #ccff51;
 }
 
 /* Ring effect */
 .focus\:ring-blue-400:focus {
-    box-shadow: 0 0 0 2px #60a5fa;
+    box-shadow: 0 0 0 2px #ccff51;
 }
 
 /* Ring color */
 
 /* Accent Color for Radio/Checkbox */
 .accent-blue-500 {
-    accent-color: #3b82f6;
+    accent-color: #bcff16;
 }
 
 /* RTL Adjustments */
@@ -1024,7 +1024,7 @@ html {
 }
 
 .tabs ul {
-    border-color: #374151;
+    border-color: #244234;
     /* Default border for the tab list */
     list-style: none;
 }
@@ -1041,14 +1041,14 @@ html {
 }
 
 .tabs button[aria-selected="true"] {
-    border-color: #3b82f6;
-    color: #3b82f6;
-    border-bottom: 1px solid #3b82f6;
+    border-color: #bcff16;
+    color: #bcff16;
+    border-bottom: 1px solid #bcff16;
 }
 
 .tabs button:not([aria-selected="true"]):hover {
-    color: #4b5563;
-    border-color: #d1d5db;
+    color: #b4c8ba;
+    border-color: #d1eadc;
     /* Approximation for gray-300 */
 }
 
@@ -1134,7 +1134,7 @@ button {
 }
 
 #header2 button{
-    border: 1px #374151 solid;
+    border: 1px #244234 solid;
 }
 
 
@@ -1267,7 +1267,7 @@ html, body {
     margin: 0 20px 0 auto;
     padding: 0;
     cursor: default;
-    border: 1px solid #2563eb;
+    border: 1px solid #257144;
     border-radius: 12px;
     box-sizing: border-box;
     overflow: hidden;
@@ -1318,4 +1318,54 @@ html[dir="rtl"] #autoJbTimer {
 
 #exploitActions > button + button {
     margin-top: 8px;
+}
+
+/* A compact version of the same GameYard artwork for the narrow masthead. */
+#initial-screen {
+    background-image: linear-gradient(110deg, rgba(174,255,33,.055), rgba(0,12,6,.14));
+    border: 1px solid rgba(166, 234, 130, .22);
+    border-radius: 14px;
+}
+
+#initial-screen .gameyard-brand {
+    direction: ltr;
+    margin: 0 8px;
+    gap: 10px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+#initial-screen .gameyard-brand img {
+    width: 52px;
+    height: 52px;
+    border: 2px solid #9be737;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px #061409;
+}
+
+#initial-screen .gameyard-brand .badge { margin-left: -15px; border-color: #061409; }
+#initial-screen .gameyard-brand-copy strong {
+    text-transform: uppercase;
+    font: 900 23px/1.1 Arial, sans-serif;
+    letter-spacing: .08em;
+}
+#initial-screen .gameyard-brand-copy span { color: #bcff16; font-size: 10px; letter-spacing: .1em; }
+
+@media (min-width: 1250px) {
+    #initial-screen .gameyard-brand::after {
+        content: "";
+        width: 66px;
+        height: 46px;
+        margin-left: 6px;
+        background: url("../../assets/gameyard-neon.jpg") center 34% / 120% auto no-repeat;
+        mix-blend-mode: screen;
+    }
+}
+
+@media (max-width: 1040px) {
+    #initial-screen .gameyard-brand img { width: 40px; height: 40px; }
+    #initial-screen .gameyard-brand-copy strong { font-size: 17px; }
+    #initial-screen .gameyard-brand-copy span { font-size: 9px; letter-spacing: 0; }
 }

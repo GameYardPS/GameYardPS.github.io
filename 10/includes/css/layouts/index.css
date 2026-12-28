@@ -20,9 +20,9 @@ body {
 }
 
 select option{
-    background-color: #1f2937;
+    background-color: #10231b;
     /* color: white; */
-    /* border: #4678e4; */
+    /* border: #bcff16; */
 }
 
 
@@ -928,7 +928,7 @@ button {
     margin: 0 20px 0 auto;
     padding: 0;
     cursor: default;
-    border: 1px solid #2563eb;
+    border: 1px solid #257144;
     border-radius: 12px;
     box-sizing: border-box;
     overflow: hidden;
@@ -957,4 +957,183 @@ html[dir="rtl"] #autoJbTimer {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
+}
+
+/* GameYard — Tripoli. Keep the lettering over the dark half of the artwork. */
+#initial-screen, .cache-screen {
+    background-color: #060e0b;
+    background-image:
+        linear-gradient(90deg, #030c08 0%, rgba(3,14,9,.9) 34%, rgba(3,14,9,.64) 46%, transparent 64%),
+        url("../../assets/gameyard-logo.jpeg");
+    background-position: center, right center;
+    background-repeat: no-repeat;
+    background-size: cover, auto 100%;
+}
+
+#initial-screen {
+    height: auto;
+    min-height: 100vh;
+    padding: 90px 43% 82px 3%;
+}
+
+#initial-screen::before, #initial-screen::after,
+.cache-screen::before, .cache-screen::after {
+    content: "";
+    position: absolute;
+    width: 143px;
+    height: 143px;
+    background: linear-gradient(135deg, #062111 0%, #0c401a 9%, #bdff25 10%,
+        #1b7721 11%, transparent 14%, transparent 17%, rgba(126,252,37,.19) 17%,
+        rgba(126,252,37,.19) 20%, transparent 20%);
+    pointer-events: none;
+    left: 0;
+    top: 0;
+}
+
+#initial-screen::after, .cache-screen::after {
+    top: auto;
+    left: auto;
+    bottom: 0;
+    right: 0;
+    transform: rotate(180deg);
+}
+
+#initial-screen header {
+    left: 3%;
+    width: 94%;
+}
+
+#initial-screen header button {
+    color: #effeea;
+    border: 1px solid rgba(183, 248, 127, .23);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, .26);
+}
+
+#initial-screen .gameyard-brand {
+    direction: ltr;
+    margin: 0 0 30px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+#initial-screen .gameyard-brand::before {
+    content: "";
+    width: 106px;
+    height: 73px;
+    flex-shrink: 0;
+    background: url("../../assets/gameyard-neon.jpg") center 34% / 120% auto no-repeat;
+    mix-blend-mode: screen;
+}
+
+#initial-screen .gameyard-brand img {
+    position: absolute;
+    top: 19px;
+    left: 50%;
+    width: 49px;
+    height: 49px;
+    border: 2px solid #9be737;
+    border-radius: 50%;
+    box-shadow: 0 0 0 3px #061109;
+}
+
+#initial-screen .gameyard-brand .portrait { margin-left: -48px; }
+#initial-screen .gameyard-brand .badge { margin-left: 5px; border-color: #09100b; }
+
+#initial-screen .gameyard-brand-copy strong {
+    text-transform: uppercase;
+    font: 900 42px/1.1 Arial, sans-serif;
+    letter-spacing: .085em;
+    color: #f7fff9;
+}
+
+#initial-screen .gameyard-brand-copy span {
+    color: #bcff16;
+    letter-spacing: .24em;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+#initial-screen #ps-logo-container {
+    background-image: radial-gradient(circle at 50% 33%, rgba(131, 245, 57, .10), rgba(0, 17, 9, .97));
+    border: 1px solid rgba(182,255,47,.47);
+    box-shadow: 0 0 0 7px rgba(167,255,32,.04), 0 0 44px rgba(143,248,37,.12);
+}
+
+#initial-screen .bg-gray-800.text-center {
+    border: 1px solid rgba(160, 241, 157, .18);
+    border-radius: 18px;
+    background-image: linear-gradient(140deg, rgba(27,67,47,.46), rgba(2,15,11,.6));
+}
+
+#initial-screen .text-white\/70 { color: #ccded1; }
+#initial-screen .compatibilityMessage { text-shadow: 0 1px 4px #000; }
+#initial-screen .bottom-10 { bottom: 20px; color: #bcff16; }
+
+@media (max-aspect-ratio: 16/9) {
+    #initial-screen, .cache-screen { background-position: center, center top; }
+}
+
+@media (max-width: 1199px) {
+    #initial-screen { padding-left: 2%; padding-right: 38%; }
+    #initial-screen .gameyard-brand-copy strong { font-size: 34px; }
+    #initial-screen .gameyard-brand-copy span { font-size: 11px; }
+}
+
+@media (max-height: 800px) {
+    #initial-screen { padding-top: 78px; padding-bottom: 54px; }
+    #initial-screen .gameyard-brand { margin-bottom: 18px; }
+    #initial-screen .gameyard-brand::before { width: 82px; height: 57px; }
+    #initial-screen .gameyard-brand-copy strong { font-size: 32px; }
+    #initial-screen .gameyard-brand-copy span { font-size: 11px; }
+    #initial-screen #ps-logo-container { padding: 20px; }
+    #initial-screen #ps-logo { width: 92px; height: 92px; }
+    #initial-screen .bottom-10 { bottom: 8px; }
+}
+
+/* The square portrait keeps both the eyes and the badge in frame on phones. */
+@media (max-width: 979px), (max-aspect-ratio: 1/1) {
+    #initial-screen, .cache-screen {
+        background: radial-gradient(ellipse at top right, #143b23 0%, #06140d 42%, #030a07 78%);
+    }
+
+    #initial-screen { padding: 85px 14px 64px; }
+    #initial-screen header { top: 20px; left: 5%; width: 90%; }
+    #initial-screen .gameyard-brand {
+        width: 100%;
+        max-width: 520px;
+        min-height: 154px;
+        padding: 14px 0;
+        margin-bottom: 22px;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+        gap: 4px;
+        border: 1px solid #355234;
+        border-radius: 16px;
+        background: linear-gradient(90deg, #030c08 0%, #030c08 38%, transparent 64%),
+            #030c08 url("../../assets/gameyard-portrait-v3.jpg") right center / auto 100% no-repeat;
+    }
+    #initial-screen .gameyard-brand::before { width: 80px; height: 55px; margin-left: 6%; }
+    #initial-screen .gameyard-brand-copy { margin-left: 6%; }
+    #initial-screen .gameyard-brand-copy strong { font-size: 24px; }
+    #initial-screen .gameyard-brand-copy span { font-size: 10px; letter-spacing: .13em; }
+    #initial-screen .gameyard-brand img { top: 16px; }
+    #initial-screen #ps-logo-container { padding: 18px; }
+    #initial-screen #ps-logo { width: 84px; height: 84px; }
+}
+
+@media (max-width: 601px) {
+    #initial-screen .gameyard-brand .portrait { display: none; }
+    #initial-screen .gameyard-brand .badge { width: 40px; height: 40px; top: 20px; margin-left: -20px; }
+    #initial-screen .gameyard-brand-copy strong { font-size: 5.4vw; }
+    #initial-screen .gameyard-brand-copy span { font-size: 2.5vw; }
+    #initial-screen .bg-gray-800.text-center { width: 100%; max-width: 520px; padding: 18px; }
+}
+
+@media (max-width: 380px) {
+    #initial-screen .gameyard-brand { min-height: 136px; }
+    #initial-screen .gameyard-brand::before { width: 68px; height: 47px; }
+    #initial-screen .gameyard-brand .badge { width: 30px; height: 30px; top: 25px; margin-left: -15px; }
 }

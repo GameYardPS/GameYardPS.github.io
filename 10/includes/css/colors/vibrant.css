@@ -1,24 +1,24 @@
 body{
-    background: -webkit-linear-gradient(242deg, #2d00c8 0%, #6b3a1f 100%);
-    background: linear-gradient(208deg, #2d00c8 0%, #6b3a1f 100%);
+    background: -webkit-linear-gradient(242deg, #044b37 0%, #030f0b 100%);
+    background: linear-gradient(208deg, #044b37 0%, #030f0b 100%);
 }
 
 #initial-screen.compact{
-    background-color: #231540 !important;
+    background-color: #0a2c21 !important;
 }
 
 #ps-logo {
-    fill: #f72585 !important;
+    fill: #44ffa2 !important;
 }
 
 input[type="radio"]:checked {
     border: none;
-    background: #6d28d9;
+    background: #51fca5;
 }
 
 .fwSelected {
     border-radius: 5px;
-    background-color: #5b21b6;
+    background-color: #047454;
     color: white;
 }
 
@@ -28,7 +28,7 @@ input[type="radio"]:checked {
 
 /* Thumb of the scrollbar */
 ::-webkit-scrollbar-thumb {
-    background: #b45309;
+    background: #1f9e67;
     border-radius: 10px;
 }
 
@@ -36,7 +36,7 @@ input[type="radio"]:checked {
 .category-tools {
     background-color: rgba(34, 197, 94, 0.2);
     /* 20% green */
-    color: #c4b5fd;
+    color: #adffce;
     /* bright green */
     border: none !important;
 }
@@ -57,9 +57,9 @@ input[type="radio"]:checked {
 }
 
 .category-homebrew {
-    background-color: rgba(6, 182, 212, 0.2);
+    background-color: rgba(80, 211, 146, 0.2);
     /* 20% cyan */
-    color: #38bdf8;
+    color: #7cf6cf;
     /* bright cyan */
     border: none !important;
 }
@@ -70,15 +70,15 @@ input[type="radio"]:checked {
 }
 
 .bg-gray-800 {
-    background-color: #231540;
+    background-color: #0a2c21;
 }
 
 .bg-gray-700 {
-    background-color: #352050;
+    background-color: #114836;
 }
 
 .bg-gray-700\/60 {
-    background-color: rgba(55, 65, 81, 0.6);
+    background-color: rgba(16, 81, 59, 0.6);
 }
 
 /* 60% opacity */
@@ -103,7 +103,7 @@ input[type="radio"]:checked {
 
 /* 20% opacity */
 .bg-blue-600 {
-    background-color: #5b21b6;
+    background-color: #047454;
 }
 
 .bg-red-600 {
@@ -115,7 +115,7 @@ input[type="radio"]:checked {
 }
 
 .bg-gray-50 {
-    background-color: #ede9fe;
+    background-color: #e5fff2;
 }
 
 /* Text Colors */
@@ -148,12 +148,12 @@ input[type="radio"]:checked {
 
 /* 80% opacity */
 .text-gray-600 {
-    color: #4a2e62;
+    color: #c8e5d7;
 }
 
 /* For hover states */
 .text-blue-500 {
-    color: #7c3aed;
+    color: #63ffb6;
 }
 
 /* Borders */
@@ -179,7 +179,7 @@ input[type="radio"]:checked {
 }
 
 .border-blue-500 {
-    border-color: #7c3aed;
+    border-color: #63ffb6;
 }
 
 .border-yellow-500\/50 {
@@ -195,12 +195,12 @@ input[type="radio"]:checked {
 }
 
 .border-gray-700 {
-    border-color: #352050;
+    border-color: #114836;
 }
 
 /* Hover States */
 .hover\:bg-gray-700:hover {
-    background-color: #352050;
+    background-color: #114836;
 }
 
 .hover\:text-white:hover {
@@ -212,11 +212,11 @@ input[type="radio"]:checked {
 }
 
 .hover\:bg-blue-700:hover {
-    background-color: #4c1d95;
+    background-color: #056544;
 }
 
 .hover\:text-gray-600:hover {
-    color: #4a2e62;
+    color: #c8e5d7;
 }
 
 .hover\:border-gray-300:hover {
@@ -225,25 +225,25 @@ input[type="radio"]:checked {
 
 /* Focus States */
 .focus-within\:border-blue-500:focus-within {
-    border-color: #7c3aed;
+    border-color: #63ffb6;
 }
 
 .focus\:ring-2:focus {
-    box-shadow: 0 0 0 2px #a78bfa;
+    box-shadow: 0 0 0 2px #60ffae;
 }
 
 /* Ring effect */
 .focus\:ring-blue-400:focus {
-    box-shadow: 0 0 0 2px #a78bfa;
+    box-shadow: 0 0 0 2px #60ffae;
 }
 
 /* Accent Color for Radio/Checkbox */
 .accent-blue-500 {
-    accent-color: #7c3aed;
+    accent-color: #63ffb6;
 }
 
 .tabs ul{
-    border-color: #352050;
+    border-color: #114836;
 }
 
 .tabs button {
@@ -254,13 +254,13 @@ input[type="radio"]:checked {
 }
 
 .tabs button[aria-selected="true"] {
-    border-color: #a78bfa;
-    color: #a78bfa;
-    border-bottom: 1px solid #a78bfa;
+    border-color: #60ffae;
+    color: #60ffae;
+    border-bottom: 1px solid #60ffae;
 }
 
 .tabs button:not([aria-selected="true"]):hover {
-    color: #4a2e62;
+    color: #c8e5d7;
     border-color: #d1d5db;
     /* Approximation for gray-300 */
 }
