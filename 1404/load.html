@@ -8,26 +8,27 @@
 <style>
 
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;background:#07110a;color:#fff;font:14px/1.7 "Courier New",Courier,monospace}
-body{background:radial-gradient(circle at 50% 18%,#0b140d 0,#07110a 62%,#020302 100%)}
+html,body{height:100%;background:#07110a;color:#fff;font:14px/1.7 "Courier New",Courier,monospace;overflow:hidden}
+body{position:relative;background-color:#07110a;background-image:linear-gradient(180deg,rgba(1,8,4,.66),rgba(1,8,4,.84)),url("./gameyard-wallpaper.jpg");background-position:center center;background-size:cover;background-repeat:no-repeat}
+body::before{content:"";position:fixed;top:0;right:0;bottom:0;left:0;pointer-events:none;z-index:0;background:radial-gradient(circle at 50% 42%,rgba(169,255,112,.10),rgba(0,0,0,.34) 70%)}
 .brand{display:flex;align-items:center;color:#fff}
 .brand img{display:block;width:48px;height:48px;object-fit:contain;border-radius:10px;margin-right:14px;background:#07110a;border:1px solid #28432c}
 .brand-name{font:bold 15px/1.2 Arial,Tahoma,sans-serif}
 .brand-sub{margin-top:5px;color:#a9ff70;font:11px/1.2 "Courier New",monospace;letter-spacing:.08em}
 .ok{color:#a9ff70}.warn{color:#ffd166}.err,.bad{color:#ff646e}.dim{color:#809383}
 
-#brand{padding:16px 24px;border-bottom:1px solid #28432c}
-#spin{position:fixed;top:calc(50% + 20px);left:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border:4px solid #28432c;border-top-color:#a9ff70;border-radius:50%;animation:spin 1s linear infinite}
+#brand{position:relative;z-index:1;padding:16px 24px;border-bottom:1px solid #28432c;background:rgba(2,10,5,.48);box-shadow:0 8px 28px rgba(0,0,0,.22)}
+#spin{position:fixed;z-index:2;top:calc(50% + 20px);left:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border:4px solid rgba(40,67,44,.82);border-top-color:#a9ff70;border-radius:50%;animation:spin 1s linear infinite;box-shadow:0 0 16px rgba(169,255,112,.55)}
 @keyframes spin{to{transform:rotate(360deg)}}
-#msg{position:fixed;top:50%;left:0;right:0;transform:translateY(-50%);text-align:center;font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#ff646e;display:none}
-#success{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);display:none;flex-direction:column;align-items:center;gap:18px;text-align:center;padding:0 24px}
+#msg{position:fixed;z-index:2;top:50%;left:0;right:0;transform:translateY(-50%);text-align:center;font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#ff646e;text-shadow:0 2px 12px #000;display:none}
+#success{position:fixed;z-index:2;top:50%;left:50%;transform:translate(-50%,-50%);display:none;flex-direction:column;align-items:center;gap:18px;text-align:center;padding:0 24px;text-shadow:0 2px 14px #000}
 #success-check{width:72px;height:72px;border-radius:50%;background:#a9ff70;display:flex;align-items:center;justify-content:center;animation:popIn .4s cubic-bezier(.175,.885,.32,1.275) both}
 #success-check svg{width:38px;height:38px;stroke:#07110a;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round;fill:none}
 #success-check svg polyline{stroke-dasharray:50;stroke-dashoffset:50;animation:drawCheck .35s ease .3s forwards}
 #success-label{font-size:22px;font-weight:bold;letter-spacing:.12em;text-transform:uppercase;color:#a9ff70;animation:fadeUp .4s ease .2s both}
 #success-sub{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#809383;animation:fadeUp .4s ease .35s both}
 @keyframes popIn{0%{transform:scale(0);opacity:0}100%{transform:scale(1);opacity:1}}@keyframes drawCheck{to{stroke-dashoffset:0}}@keyframes fadeUp{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}}
-#wrap{padding:0}#state,#out{display:none}body.done #spin,body.fail #spin{display:none}body.done #success{display:flex}body.fail #msg{display:block}
+#wrap{position:relative;z-index:2;padding:0}#state,#out{display:none}body.done #spin,body.fail #spin{display:none}body.done #success{display:flex}body.fail #msg{display:block}
 body.log #spin,body.log #msg,body.log #success{display:none}body.log #wrap{padding:24px}body.log #state{display:block;font-size:16px;font-weight:bold;margin-bottom:12px;letter-spacing:.1em}
 body.log #out{display:block;white-space:pre-wrap;font:12px/1.5 "Courier New",monospace;background:#0b140d;border:1px solid #28432c;padding:14px;height:calc(100vh - 110px);overflow:auto}
 code{color:#fff;background:#222;padding:2px 4px}

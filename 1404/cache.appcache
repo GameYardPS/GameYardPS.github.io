@@ -1,10 +1,11 @@
 CACHE MANIFEST
-# GameYard 14.04 • GamerReady mirror rev 1
+# GameYard 14.04 • GamerReady mirror rev 2
 
 ./
 index.html
 load.html
 brand-logo.jpeg
+gameyard-wallpaper.jpg
 load.html?payload=hen
 load.html?payload=hen&log=1
 load.html?payload=goldhen
